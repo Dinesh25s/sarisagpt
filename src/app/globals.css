@@ -1,0 +1,148 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #f4f7fb;
+  --bg-surface: rgba(255, 255, 255, 0.86);
+  --bg-surface-strong: rgba(255, 255, 255, 0.96);
+  --border-subtle: rgba(15, 23, 42, 0.11);
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  --accent-cyan: #0369a1;
+  --accent-amber: #b45309;
+}
+
+.dark {
+  --bg-canvas: #070b11;
+  --bg-surface: rgba(14, 21, 32, 0.78);
+  --bg-surface-strong: rgba(17, 25, 39, 0.92);
+  --border-subtle: rgba(241, 236, 228, 0.11);
+  --text-primary: #f1ece4;
+  --text-muted: #9aa7b8;
+  --accent-cyan: #22d3ee;
+  --accent-amber: #e8913c;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
+}
+
+.font-mono {
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+.sr-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.sr-panel-strong {
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+
+/* Custom clean scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+/* Markdown output typography inside chat bubbles */
+.sgpt-markdown h1,
+.sgpt-markdown h2,
+.sgpt-markdown h3 {
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
+  font-weight: 700;
+  margin-top: 0.75rem;
+  margin-bottom: 0.4rem;
+  letter-spacing: -0.015em;
+}
+.sgpt-markdown h3 {
+  font-size: 0.96rem;
+  color: var(--accent-cyan);
+}
+.sgpt-markdown p {
+  margin-bottom: 0.55rem;
+  line-height: 1.62;
+}
+.sgpt-markdown p:last-child {
+  margin-bottom: 0;
+}
+.sgpt-markdown ul,
+.sgpt-markdown ol {
+  margin: 0.4rem 0 0.65rem 1.2rem;
+}
+.sgpt-markdown li {
+  margin-bottom: 0.28rem;
+  line-height: 1.55;
+}
+.sgpt-markdown ul {
+  list-style-type: disc;
+}
+.sgpt-markdown ol {
+  list-style-type: decimal;
+}
+.sgpt-markdown code {
+  font-family: var(--font-jetbrains-mono), monospace;
+  font-size: 0.82em;
+  padding: 0.12rem 0.36rem;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.16);
+}
+.sgpt-markdown pre {
+  margin: 0.65rem 0;
+  padding: 0.8rem 0.95rem;
+  border-radius: 10px;
+  overflow-x: auto;
+  background: #0a1019;
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.sgpt-markdown pre code {
+  background: transparent;
+  padding: 0;
+  font-size: 0.8rem;
+}
+.sgpt-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6rem 0;
+  font-size: 0.84rem;
+}
+.sgpt-markdown th,
+.sgpt-markdown td {
+  text-align: left;
+  padding: 0.42rem 0.6rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.sgpt-markdown blockquote {
+  border-left: 2px solid var(--accent-amber);
+  padding-left: 0.75rem;
+  margin: 0.55rem 0;
+  color: var(--text-muted);
+}
+.sgpt-markdown a {
+  color: var(--accent-cyan);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
