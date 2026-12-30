@@ -89,8 +89,8 @@ interface SpeechRecognitionInstance {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-  onerror: (() => void) | null;
+  onresult: ((ev: { resultIndex?: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onerror: ((ev: {error?:string}) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
@@ -145,9 +145,10 @@ export default function SarisaGptWorkspace() {
   const [isGenerating, setIsGenerating] = useState(false);
 
   // WebGPU & Cloud Open-Source states
-  const [webGpuInfo, setWebGpuInfo] = useState({ supported: false, adapterName: "Checking WebGPU..." });
-  const [selectedWebGpuModel, setSelectedWebGpuModel] = useState(WEBGPU_MODELS[4].id); // Qwen3.5-4B default
+  const [webGpuInfo, setWebGpuInfo] = useState({ supported: false, supportsF16: false, adapterName: "Checking WebGPU..." });
+  const [selectedWebGpuModel, setSelectedWebGpuModel] = useState(WEBGPU_MODELS[WEBGPU_MODELS.length - 1].id);
   const [webGpuProgress, setWebGpuProgress] = useState<{ text: string; pct: number } | null>(null);
+  const [loadingGpu, setLoadingGpu] = useState(false);
   const [webGpuReadyId, setWebGpuReadyId] = useState<string | null>(null);
 
   const [cloudProvider, setCloudProvider] = useState<"auto" | "huggingface" | "openrouter" | "groq" | "custom">("auto");
@@ -187,7 +188,7 @@ export default function SarisaGptWorkspace() {
 
   // Initial probes (WebGPU, server providers, IndexedDB OCR vault)
   useEffect(() => {
-    detectWebGpuSupport().then(setWebGpuInfo);
+    detectWebGpuSupport().then(info => setWebGpuInfo({...info, supportsF16: !!info.supportsF16}));
     fetch("/api/models")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -255,7 +256,7 @@ export default function SarisaGptWorkspace() {
   const sendMessage = useCallback(
     async (rawPrompt?: string, customMode?: SarisaMode) => {
       const query = (rawPrompt ?? input).trim();
-      if (!query || isGenerating) return;
+      if (!query || isGenerating || loadingGpu) return;
       const activeMode = customMode ?? mode;
       if (customMode) setMode(customMode);
 
@@ -400,12 +401,17 @@ export default function SarisaGptWorkspace() {
           });
         }
       } catch (err) {
+        if (backend === "webgpu") {
+          setWebGpuProgress(null);
+          setWebGpuReadyId(null);
+          setBackend("instant");
+        }
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
               ? {
                   ...m,
-                  content: `Engine error: ${err instanceof Error ? err.message : "Unknown failure"}. Switching back to Instant Tool & RAG Mode will resolve this cleanly.`,
+                  content: `Engine error: ${err instanceof Error ? err.message : "Unknown failure"}. Please retry using Instant RAG.`,
                 }
               : m
           )
@@ -425,6 +431,7 @@ export default function SarisaGptWorkspace() {
       enableVectorRag,
       input,
       isGenerating,
+      loadingGpu,
       messages,
       mode,
       ocrChunks,
@@ -470,7 +477,7 @@ export default function SarisaGptWorkspace() {
     rec.onresult = (ev) => {
       let finalStr = "";
       let interimStr = "";
-      for (let i = 0; i < ev.results.length; i++) {
+      for (let i = ev.resultIndex ?? 0; i < ev.results.length; i++) {
         const res = ev.results[i];
         const t = res[0]?.transcript || "";
         if (res.isFinal) finalStr += t + " ";
@@ -495,14 +502,29 @@ export default function SarisaGptWorkspace() {
       }
     };
 
-    rec.onerror = () => setIsListening(false);
+    rec.onerror = ({error}) => {
+      setIsListening(false);
+      if (error === "aborted") return;
+      setKokoroStatus(error === "not-allowed" ? "Microphone access denied. Allow microphone access in your browser or type a prompt." :
+        error === "network" ? "Speech recognition service unavailable. Check your connection or type a prompt." :
+        "Microphone input failed (" + (error || "unavailable") + "). Try again or type a prompt.");
+      setStudioTab("voice");
+    };
     rec.onend = () => setIsListening(false);
     recognitionRef.current = rec;
-    rec.start();
-    setIsListening(true);
+    try {
+      rec.start();
+      setIsListening(true);
+    } catch {
+      setIsListening(false);
+      setStudioTab("voice");
+      setKokoroStatus("Unable to start the microphone. Check browser permissions.");
+    }
   }, [isListening, sendMessage, wakeWordEnabled]);
 
   const handleLoadWebGpu = async () => {
+    if (loadingGpu || isGenerating) return;
+    setLoadingGpu(true);
     setBackend("webgpu");
     try {
       await ensureWebGpuEngine(selectedWebGpuModel, (text, pct) => {
@@ -512,11 +534,15 @@ export default function SarisaGptWorkspace() {
       setWebGpuProgress(null);
       playJarvisHudCue("boot");
     } catch (err) {
+      setBackend("instant");
+      setWebGpuReadyId(null);
       setWebGpuProgress({
         text: err instanceof Error ? err.message : "Failed to initialize WebGPU model",
         pct: 0,
       });
       playJarvisHudCue("alert");
+    } finally {
+      setLoadingGpu(false);
     }
   };
 
@@ -904,7 +930,7 @@ export default function SarisaGptWorkspace() {
 
               <button
                 type="submit"
-                disabled={isGenerating || !input.trim()}
+                disabled={loadingGpu || isGenerating || !input.trim()}
                 className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 font-display text-[13px] font-semibold text-white transition-colors hover:bg-[#B45309] disabled:opacity-45 dark:bg-[#22D3EE] dark:text-[#070B11] dark:hover:bg-[#E8913C] cursor-pointer"
               >
                 <Send className="h-4 w-4" />
@@ -1229,7 +1255,8 @@ export default function SarisaGptWorkspace() {
                       <button
                         key={b.id}
                         type="button"
-                        onClick={() => setBackend(b.id)}
+                        disabled={loadingGpu || isGenerating}
+                        onClick={() => { setBackend(b.id); setWebGpuProgress(null); }}
                         className={`rounded-xl py-2 text-[11.5px] font-semibold cursor-pointer ${
                           backend === b.id
                             ? "bg-[#E8913C] text-[#070B11]"
@@ -1245,14 +1272,15 @@ export default function SarisaGptWorkspace() {
                 {backend === "webgpu" && (
                   <div className="space-y-2.5 rounded-xl border border-black/10 p-3 text-[12px] dark:border-white/10">
                     <p className="font-mono text-[10.5px] text-[#22D3EE]">
-                      GPU: {webGpuInfo.adapterName}
+                      GPU: {webGpuInfo.adapterName}{webGpuInfo.supported && !webGpuInfo.supportsF16 ? " · Compatibility mode" : ""}
                     </p>
                     <select
+                      disabled={loadingGpu || isGenerating}
                       value={selectedWebGpuModel}
-                      onChange={(e) => setSelectedWebGpuModel(e.target.value)}
+                      onChange={(e) => { setSelectedWebGpuModel(e.target.value); setWebGpuProgress(null); }}
                       className="w-full rounded-lg border border-black/10 bg-white/80 px-2.5 py-2 text-[12px] dark:border-white/15 dark:bg-[#0B111A]"
                     >
-                      {WEBGPU_MODELS.map((m) => (
+                      {WEBGPU_MODELS.filter(m => webGpuInfo.supportsF16 || !m.id.includes("q4f16")).map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.label} ({(m.vramMb / 1024).toFixed(1)}GB VRAM)
                         </option>
@@ -1260,11 +1288,11 @@ export default function SarisaGptWorkspace() {
                     </select>
                     <button
                       type="button"
-                      disabled={!webGpuInfo.supported}
+                      disabled={!webGpuInfo.supported || isGenerating || loadingGpu}
                       onClick={handleLoadWebGpu}
                       className="w-full rounded-xl bg-[#0F172A] py-2 text-[12px] font-semibold text-white disabled:opacity-40 dark:bg-[#22D3EE] dark:text-[#070B11] cursor-pointer"
                     >
-                      {webGpuReadyId === selectedWebGpuModel
+                      {loadingGpu ? "Preparing model…" : webGpuReadyId === selectedWebGpuModel
                         ? "Model Cached & Loaded in WebGPU"
                         : "Load & Cache Open-Source Weights"}
                     </button>

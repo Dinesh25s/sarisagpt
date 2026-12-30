@@ -11,6 +11,7 @@ let loadedModelId: string | null = null;
 export interface WebGpuSupportInfo {
   supported: boolean;
   adapterName: string;
+  supportsF16?: boolean;
 }
 
 export async function detectWebGpuSupport(): Promise<WebGpuSupportInfo> {
@@ -18,13 +19,13 @@ export async function detectWebGpuSupport(): Promise<WebGpuSupportInfo> {
     return { supported: false, adapterName: "WebGPU unavailable in this browser" };
   }
   try {
-    const gpu = navigator.gpu as { requestAdapter: () => Promise<{ info?: { device?: string; architecture?: string } } | null> };
+    const gpu = navigator.gpu as { requestAdapter: () => Promise<{ features?: {has: (feature: string) => boolean}; info?: { device?: string; architecture?: string } } | null> };
     const adapter = await gpu.requestAdapter();
     if (!adapter) {
       return { supported: false, adapterName: "No WebGPU GPU adapter exposed" };
     }
     const name = adapter.info?.device || adapter.info?.architecture || "WebGPU Hardware Adapter Ready";
-    return { supported: true, adapterName: name };
+    return { supported: true, adapterName: name, supportsF16: adapter.features?.has("shader-f16") ?? false };
   } catch {
     return { supported: false, adapterName: "WebGPU probe blocked" };
   }
@@ -37,10 +38,16 @@ export async function ensureWebGpuEngine(
   if (cachedEngine && loadedModelId === modelId) {
     return cachedEngine;
   }
+  if (modelId.includes("q4f16") && !(await detectWebGpuSupport()).supportsF16) {
+    throw new Error("This GPU lacks shader-f16. Select the compatibility model.");
+  }
   const webllm = await import("@mlc-ai/web-llm");
   if (cachedEngine) {
+    const old = cachedEngine;
+    cachedEngine = null;
+    loadedModelId = null;
     try {
-      await cachedEngine.unload();
+      await old.unload();
     } catch {
       /* noop */
     }
@@ -69,20 +76,22 @@ export async function generateWithWebGpuEngine(params: {
     .map((r) => `[${r.name}]: ${r.summary}\n${JSON.stringify(r.data).slice(0, 1100)}`)
     .join("\n\n");
 
-  const systemPrompt =
-    buildSystemPrompt(params.mode, toolSummary) +
+  const compact = params.modelId.startsWith("SmolLM2-");
+  const systemPrompt = compact
+    ? "Answer briefly. Do not invent facts. " + allTools.map(t => t.summary).join(" ").slice(0, 240)
+    : buildSystemPrompt(params.mode, toolSummary) +
     `\n\nIf you need an additional robotics calculation or search, emit a single line {"tool_call":{"name":"tool_name","args":{...}}} and stop; otherwise write the complete engineering response directly.`;
 
   const chatMessages = [
     { role: "system" as const, content: systemPrompt },
-    ...params.messages.slice(-6),
+    ...params.messages.slice(compact ? -3 : -6),
   ];
 
   let fullText = "";
   const chunks = await engine.chat.completions.create({
     messages: chatMessages,
     temperature: 0.25,
-    max_tokens: 1200,
+    max_tokens: compact ? 192 : 1200,
     stream: true,
   });
 

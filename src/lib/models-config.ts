@@ -90,6 +90,14 @@ export const WEBGPU_MODELS: WebGpuModelOption[] = [
     tier: "Fast Edge",
     strengths: "Lowest VRAM footprint (~880MB) for mobile & lightweight laptops.",
   },
+  {
+    id: "SmolLM2-360M-Instruct-q4f32_1-MLC",
+    label: "SmolLM2 360M (Compatibility)",
+    params: "360M · 4-bit WebGPU",
+    vramMb: 580,
+    tier: "Fast Edge",
+    strengths: "Compact model for adapters without shader-f16. Use Instant RAG for verified robotics data.",
+  },
 ];
 
 export const CLOUD_OPENSOURCE_MODELS: CloudOpenSourceModelOption[] = [

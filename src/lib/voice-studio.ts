@@ -144,10 +144,10 @@ export async function preloadKokoroNeuralTts(onStatus?: (s: string) => void) {
       try {
         onStatus?.("Downloading Kokoro-82M open-weights neural voice (~93MB cached)...");
         const { KokoroTTS } = await import("kokoro-js");
-        const hasGpu = typeof navigator !== "undefined" && "gpu" in navigator;
+
         const tts = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
-          dtype: hasGpu ? "fp32" : "q8",
-          device: hasGpu ? "webgpu" : "wasm",
+          dtype: "q8",
+          device: "wasm",
         });
         onStatus?.("Kokoro-82M Neural Voice Engine ready");
         return tts as unknown as {
@@ -159,7 +159,9 @@ export async function preloadKokoroNeuralTts(onStatus?: (s: string) => void) {
       }
     })();
   }
-  return kokoroPromise;
+  const loaded = await kokoroPromise;
+  if (!loaded) kokoroPromise = null;
+  return loaded;
 }
 
 export function sanitizeTextForSpeech(markdown: string): string {
@@ -223,10 +225,11 @@ export async function speakWithJarvisVoice(params: {
           activeSource = null;
           params.onEnd?.();
         };
+        params.onStatus?.("Kokoro-82M Neural Voice Engine ready");
         src.start();
         return;
       } catch {
-        // fallback cleanly to Web Speech API
+        params.onStatus?.("Neural speech could not play. Trying system speech.");
       }
     }
   }
@@ -241,9 +244,14 @@ export async function speakWithJarvisVoice(params: {
     if (chosen) utter.voice = chosen;
     utter.pitch = params.profile.pitch;
     utter.rate = params.profile.rate;
-    utter.onstart = () => params.onStart?.();
+    utter.onstart = () => { params.onStatus?.("System speech active"); params.onStart?.(); };
     utter.onend = () => params.onEnd?.();
-    utter.onerror = () => params.onEnd?.();
+    utter.onerror = (event) => {
+      if (!["canceled", "interrupted"].includes(event.error)) {
+        params.onStatus?.("System speech failed. Enable Kokoro neural speech or install a browser voice.");
+      }
+      params.onEnd?.();
+    };
     window.speechSynthesis.speak(utter);
   } else {
     params.onEnd?.();
