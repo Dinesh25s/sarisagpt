@@ -61,7 +61,7 @@ export async function ensureWebGpuEngine(
   return cachedEngine;
 }
 
-export async function generateWithWebGpuEngine(params: {
+type GenerationRequest = {
   modelId: string;
   messages: Array<{ role: "user" | "assistant"; content: string }>;
   mode: SarisaMode;
@@ -69,8 +69,33 @@ export async function generateWithWebGpuEngine(params: {
   ocrChunks: OcrDocumentChunk[];
   onLoadProgress: (text: string, pct: number) => void;
   onToken: (partial: string) => void;
-}): Promise<{ reply: string; toolResults: ToolExecutionResult[] }> {
+};
+
+export async function generateWithWebGpuEngine(params: GenerationRequest) {
   const engine = await ensureWebGpuEngine(params.modelId, params.onLoadProgress);
+  let expired = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Only time inference. Weight downloads can take longer on slow connections.
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      expired = true;
+      reject(new Error("WebGPU generation timed out"));
+      void Promise.resolve().then(() => engine.interruptGenerate()).catch(() => {});
+    }, 30000);
+  });
+  try {
+    const output = await Promise.race([deadline, streamResponse(engine, {
+      ...params,
+      onToken: text => { if (!expired) params.onToken(text); },
+    }, () => expired)]);
+    if (!output.reply) throw new Error("WebGPU returned no text");
+    return output;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function streamResponse(engine: MLCEngineInterface, params: GenerationRequest, expired: () => boolean) {
   const allTools = [...params.preToolResults];
   const toolSummary = allTools
     .map((r) => `[${r.name}]: ${r.summary}\n${JSON.stringify(r.data).slice(0, 1100)}`)
@@ -96,6 +121,7 @@ export async function generateWithWebGpuEngine(params: {
   });
 
   for await (const chunk of chunks) {
+    if (expired()) break;
     const delta = chunk.choices[0]?.delta?.content || "";
     if (delta) {
       fullText += delta;
@@ -105,7 +131,7 @@ export async function generateWithWebGpuEngine(params: {
 
   // Optional secondary ReAct tool hop if the local WebGPU model requested an extra tool call
   const toolMatch = fullText.match(/\{"tool_call"\s*:\s*\{"name"\s*:\s*"([^"]+)"\s*,\s*"args"\s*:\s*(\{[\s\S]*?\})\}\}/);
-  if (toolMatch) {
+  if (toolMatch && !expired()) {
     try {
       const toolName = toolMatch[1];
       const toolArgs = JSON.parse(toolMatch[2]) as Record<string, unknown>;
@@ -127,6 +153,7 @@ export async function generateWithWebGpuEngine(params: {
         stream: true,
       });
       for await (const c2 of chunks2) {
+        if (expired()) break;
         const d2 = c2.choices[0]?.delta?.content || "";
         if (d2) {
           followup += d2;

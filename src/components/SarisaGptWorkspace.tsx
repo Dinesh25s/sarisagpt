@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import JarvisOrb from "./JarvisOrb";
 import MarkdownMessage from "./MarkdownMessage";
+import LocalDictation from "./LocalDictation";
 import TelemetryBay3D from "./TelemetryBay3D";
 import {
   DINESH_PROFILE,
@@ -315,31 +316,42 @@ export default function SarisaGptWorkspace() {
         let citations: RankedSearchResult[] = [];
 
         if (backend === "webgpu" && webGpuInfo.supported) {
-          const res = await generateWithWebGpuEngine({
-            modelId: selectedWebGpuModel,
-            messages: historyForModel,
-            mode: activeMode,
-            preToolResults: toolResults,
-            ocrChunks,
-            onLoadProgress: (text, pct) => setWebGpuProgress({ text, pct }),
-            onToken: (partial) => {
-              setMessages((prev) =>
-                prev.map((m) => (m.id === assistantId ? { ...m, content: partial } : m))
-              );
-            },
-          });
-          setWebGpuProgress(null);
-          setWebGpuReadyId(selectedWebGpuModel);
-          replyText = res.reply;
-          finalTools = res.toolResults;
-          modelLabel = `${selectedWebGpuModel} (Browser WebGPU)`;
-          citations = hybridSearchCorpus({
-            query,
-            chunks: getStaticKnowledgeCorpus(),
-            ocrChunks,
-            queryEmbedding,
-            topK: 4,
-          });
+          try {
+            const res = await generateWithWebGpuEngine({
+              modelId: selectedWebGpuModel,
+              messages: historyForModel,
+              mode: activeMode,
+              preToolResults: toolResults,
+              ocrChunks,
+              onLoadProgress: (text, pct) => setWebGpuProgress({ text, pct }),
+              onToken: (partial) => {
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === assistantId ? { ...m, content: partial } : m))
+                );
+              },
+            });
+            setWebGpuProgress(null);
+            setWebGpuReadyId(selectedWebGpuModel);
+            replyText = res.reply;
+            finalTools = res.toolResults;
+            modelLabel = `${selectedWebGpuModel} (Browser WebGPU)`;
+            citations = hybridSearchCorpus({
+              query,
+              chunks: getStaticKnowledgeCorpus(),
+              ocrChunks,
+              queryEmbedding,
+              topK: 4,
+            });
+          } catch (error) {
+            setBackend("instant");
+            setWebGpuProgress(null);
+            setWebGpuReadyId(null);
+            const local = synthesizeZeroWaitReply({query, mode: activeMode, toolResults});
+            const cause = error instanceof Error && error.message.includes("timed out")
+              ? "WebGPU exceeded 30 seconds." : "WebGPU could not finish the response.";
+            replyText = cause + " Using Instant RAG.\n\n" + local.reply;
+            citations = local.citations;
+          }
         } else if (backend === "cloud") {
           const resp = await fetch("/api/chat", {
             method: "POST",
@@ -474,6 +486,8 @@ export default function SarisaGptWorkspace() {
     rec.interimResults = true;
     rec.lang = "en-US";
 
+    let receivedSpeech = false;
+    let failed = false;
     rec.onresult = (ev) => {
       let finalStr = "";
       let interimStr = "";
@@ -485,6 +499,7 @@ export default function SarisaGptWorkspace() {
       }
 
       const combined = (finalStr || interimStr).trim();
+      if (combined) receivedSpeech = true;
       setInput(combined);
 
       if (finalStr.trim()) {
@@ -503,6 +518,7 @@ export default function SarisaGptWorkspace() {
     };
 
     rec.onerror = ({error}) => {
+      failed = true;
       setIsListening(false);
       if (error === "aborted") return;
       setKokoroStatus(error === "not-allowed" ? "Microphone access denied. Allow microphone access in your browser or type a prompt." :
@@ -510,7 +526,13 @@ export default function SarisaGptWorkspace() {
         "Microphone input failed (" + (error || "unavailable") + "). Try again or type a prompt.");
       setStudioTab("voice");
     };
-    rec.onend = () => setIsListening(false);
+    rec.onend = () => {
+      setIsListening(false);
+      if (!receivedSpeech && !failed) {
+        setKokoroStatus("No transcript returned. Try Dictate locally or type a prompt.");
+        setStudioTab("voice");
+      }
+    };
     recognitionRef.current = rec;
     try {
       rec.start();
@@ -1036,6 +1058,8 @@ export default function SarisaGptWorkspace() {
                   </div>
                 </div>
 
+                <LocalDictation disabled={isListening || isGenerating}
+                  onText={(text) => setInput(old => old ? old + " " + text : text)} />
                 {/* Voice Customization Toggles */}
                 <div className="space-y-2 rounded-xl border border-black/10 p-3 text-[12.5px] dark:border-white/10">
                   <label className="flex items-center justify-between cursor-pointer">
@@ -1274,6 +1298,7 @@ export default function SarisaGptWorkspace() {
                     <p className="font-mono text-[10.5px] text-[#22D3EE]">
                       GPU: {webGpuInfo.adapterName}{webGpuInfo.supported && !webGpuInfo.supportsF16 ? " · Compatibility mode" : ""}
                     </p>
+                    <p>Slow or unavailable GPU? Replies switch to Instant RAG after 30 seconds of generation.</p>
                     <select
                       disabled={loadingGpu || isGenerating}
                       value={selectedWebGpuModel}

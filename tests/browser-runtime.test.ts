@@ -24,3 +24,28 @@ it("explains how to recover when the OS has no speech voice",async()=>{
   expect(status).toHaveBeenCalledWith(expect.stringContaining("Kokoro"));
   expect(end).toHaveBeenCalledOnce();
 });
+
+it("interrupts a stalled GPU response without timing out the download", async () => {
+  const interruptGenerate = vi.fn().mockResolvedValue(undefined);
+  const create = vi.fn(() => new Promise(() => {}));
+  vi.doMock("@mlc-ai/web-llm", () => ({
+    CreateMLCEngine: async () => ({ interruptGenerate, chat: { completions: { create } } }),
+  }));
+  vi.useFakeTimers();
+  try {
+    const {generateWithWebGpuEngine} = await import("../src/lib/webgpu-engine");
+    const pending = generateWithWebGpuEngine({
+      modelId: "SmolLM2-360M-Instruct-q4f32_1-MLC",
+      messages: [{role:"user",content:"Hello"}], mode:"all-robotics",
+      preToolResults:[],ocrChunks:[],onLoadProgress:vi.fn(),onToken:vi.fn(),
+    });
+    const check = expect(pending).rejects.toThrow("timed out");
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(30001);
+    await check;
+    expect(interruptGenerate).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+    vi.doUnmock("@mlc-ai/web-llm");
+  }
+});
