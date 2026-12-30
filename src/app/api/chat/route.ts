@@ -28,6 +28,7 @@ function resolveProviderEndpoint(body: ChatRequestBody): {
   model: string;
   providerName: string;
 } | null {
+  if (body.customBaseUrl) return null;
   const reqProvider = body.provider || "auto";
   const userKey = body.apiKey?.trim();
 

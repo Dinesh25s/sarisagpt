@@ -138,6 +138,10 @@ export default function SarisaGptWorkspace() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
+  useEffect(() => {
+    const draft = sessionStorage.getItem("chat-template");
+    if (draft) { setInput(draft); sessionStorage.removeItem("chat-template"); }
+  }, []);
   const [isGenerating, setIsGenerating] = useState(false);
 
   // WebGPU & Cloud Open-Source states
@@ -648,6 +652,15 @@ export default function SarisaGptWorkspace() {
               </span>
             </div>
             <div className="flex items-center gap-2">
+              <button type="button" className="text-xs font-semibold text-[#E8913C]" onClick={() => {
+                sessionStorage.removeItem("chat-draft");
+                const last = messages.at(-1);
+                const prev = messages.at(-2);
+                if (!isGenerating && last?.role === "assistant" && prev?.role === "user" && last.content) {
+                  sessionStorage.setItem("chat-draft", JSON.stringify({prompt: prev.content, answer: last.content}));
+                }
+                window.location.assign("/cloud.html");
+              }}>Cloud saves</button>
               {messages.length > 0 && (
                 <button
                   type="button"
