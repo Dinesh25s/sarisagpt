@@ -190,7 +190,7 @@ export default function SarisaGptWorkspace() {
     {
       id: "welcome",
       role: "assistant",
-      modelLabel: "Sarisa Core v2.0 (11-Mode Laboratory)",
+      modelLabel: "Sarisa Core v2.1 (11-Mode Laboratory)",
       content:
         "### SARISAGPT Laboratory Ready\n\nI route tasks across **Sarisa Core (11 modes)**, run real scholarly discovery (**arXiv / OpenAlex / Crossref / Semantic Scholar**), compute symbolic & numerical **Math / Physics / 9-State Joseph EKF drone simulations**, parse **PDF & schematic OCR into Hybrid RAG**, and speak through your customizable **Jarvis Voice Studio**.\n\nTry the quick prompts below or explore **Deep Research**, **Mathematics**, **Physics**, **Robotics Lab (EKF)**, **Coding Workspace**, and **SarisaBench** in the left rail.",
     },
@@ -649,7 +649,7 @@ export default function SarisaGptWorkspace() {
             </div>
             <div>
               <div className="font-display text-sm font-bold tracking-tight">SARISAGPT</div>
-              <div className="text-[10px] font-mono text-[var(--text-muted)]">v2.0 Research Lab</div>
+              <div className="text-[10px] font-mono text-[var(--text-muted)]">v2.1 Research Lab</div>
             </div>
           </div>
           <button

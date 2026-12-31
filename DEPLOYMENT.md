@@ -32,7 +32,7 @@ Check health endpoints:
 ## Environment Variable Checklist
 | Variable | Scope | Required | Default / Safe Posture |
 |---|---|---|---|
-| `NEXT_PUBLIC_SITE_URL` | Frontend / Amplify | Yes (prod) | `https://sarisagpt.amplifyapp.com` |
+| `NEXT_PUBLIC_SITE_URL` | Frontend / Amplify | Yes (prod) | `https://sarisagpt.amplify.app` |
 | `SARISA_API_URL` | Frontend SSR bridge | Hybrid mode | Empty in Amplify standalone; `http://<backend>:8000` in hybrid |
 | `SARISA_INTERNAL_API_KEY` | SSR <-> FastAPI header | Recommended (hybrid) | Secret token enforced via `x-sarisa-internal-key` when set |
 | `SARISA_CORS_ORIGINS` | FastAPI CORS | Hybrid | Comma-separated origin allowlist (no wildcard `*`) |
@@ -64,7 +64,7 @@ Check health endpoints:
 - **External Blockers (Require Human Action):**
   1. GitHub Actions CI runners on `Dinesh25s/sarisagpt` report billing lock (`The job was not started because your account is locked due to a billing issue`).
   2. `docker` CLI/daemon is not installed on the local audit workstation (`docker: command not found`).
-  3. Remote AWS Amplify SSR app (`sarisagpt.amplifyapp.com` NXDOMAIN), backend container host, and DNS cutover require external AWS credentials and human billing/infrastructure approval.
+  3. Remote AWS Amplify SSR app (`https://sarisagpt.amplify.app` currently serves `main` v2.0 before PR #1 merge), backend container host, and DNS cutover require external AWS credentials and human billing/infrastructure/merge approval.
 
 ## Rollback Instructions
 1. **AWS Amplify Frontend Rollback:** Re-promote the previous passing build deployment directly from AWS Amplify Console -> Hosting -> Deployments, or revert the merge commit on `main` (`git revert -m 1 <merge_sha>`) to trigger rebuild.
