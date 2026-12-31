@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -18,7 +18,7 @@ from sarisa.model_gateway.registry import list_models
 from sarisa.observability.ledger import get_usage_ledger
 from sarisa.physics.engine import PhysicsEngine
 from sarisa.research.engine import ResearchEngine
-from sarisa.robotics.engine import RoboticsAnalyzer
+from sarisa.robotics.engine import RoboticsAnalyzer, compute_urdf_inertia
 from sarisa.routing.router import RoutingMode
 from sarisa.security.guards import validate_upload_metadata
 from sarisa.simulation.ekf_precision_landing import EkfLandingConfig, run_ekf_precision_landing
@@ -326,12 +326,92 @@ def api_physics_rotor(body: RotorBody) -> dict[str, object]:
     ).model_dump()
 
 
+class UrdfInertiaBody(BaseModel):
+    shape: Literal["box", "cylinder", "sphere"] = "cylinder"
+    mass_kg: float = 2.0
+    x_m: float = 0.4
+    y_m: float = 0.3
+    z_m: float = 0.12
+    radius_m: float = 0.1
+    length_m: float = 0.3
+    axis: Literal["x", "y", "z"] = "z"
+
+
+class Ik2DofBody(BaseModel):
+    l1_m: float = 1.0
+    l2_m: float = 1.0
+    target_x_m: float = 1.2
+    target_y_m: float = 0.8
+    elbow_up: bool = False
+
+
+class PidStepBody(BaseModel):
+    kp: float = 12.0
+    ki: float = 4.0
+    kd: float = 5.5
+    mass_kg: float = 1.5
+    damping: float = 1.2
+
+
+class MpcBody(BaseModel):
+    initial_pos: float = 2.0
+    initial_vel: float = 0.0
+    horizon: int = 12
+    u_max: float = 3.0
+
+
 @app.post("/v1/robotics/urdf")
 def api_robotics_urdf(body: UrdfBody) -> dict[str, object]:
     try:
         return robotics_analyzer.analyze_urdf(body.xml_content).model_dump()
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/v1/robotics/inertia")
+def api_robotics_inertia(body: UrdfInertiaBody) -> dict[str, object]:
+    return compute_urdf_inertia(
+        shape=body.shape,
+        mass_kg=body.mass_kg,
+        x_m=body.x_m,
+        y_m=body.y_m,
+        z_m=body.z_m,
+        radius_m=body.radius_m,
+        length_m=body.length_m,
+        axis=body.axis,
+    ).model_dump()
+
+
+@app.post("/v1/robotics/ik-2dof")
+def api_robotics_ik(body: Ik2DofBody) -> dict[str, object]:
+    return robotics_analyzer.planar_2dof_ik(
+        l1_m=body.l1_m,
+        l2_m=body.l2_m,
+        target_x_m=body.target_x_m,
+        target_y_m=body.target_y_m,
+        elbow_up=body.elbow_up,
+    ).model_dump()
+
+
+@app.post("/v1/robotics/pid-step")
+def api_robotics_pid(body: PidStepBody) -> dict[str, object]:
+    return robotics_analyzer.simulate_pid_step(
+        kp=body.kp,
+        ki=body.ki,
+        kd=body.kd,
+        mass_kg=body.mass_kg,
+        damping=body.damping,
+    ).model_dump()
+
+
+@app.post("/v1/robotics/mpc-2d")
+def api_robotics_mpc(body: MpcBody) -> dict[str, object]:
+    return robotics_analyzer.solve_linear_mpc_2d(
+        initial_pos=body.initial_pos,
+        initial_vel=body.initial_vel,
+        horizon=body.horizon,
+        u_max=body.u_max,
+    ).model_dump()
 
 
 @app.post("/v1/robotics/ekf-landing")
