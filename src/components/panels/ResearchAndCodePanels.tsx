@@ -413,15 +413,17 @@ export function CodingWorkspacePanel() {
   const [loopStages, setLoopStages] = useState<Array<{ stage: string; status: string; detail: string }>>([]);
   const [loading, setLoading] = useState(false);
 
-  const loadTree = async () => {
+  const loadTree = async (): Promise<Array<{ path: string; extension: string }>> => {
     const res = await fetch("/api/code?action=tree");
     const data = (await res.json()) as { files?: Array<{ path: string; extension: string }> };
-    setFiles(data.files || []);
+    const list = data.files || [];
+    setFiles(list);
     const gitRes = await fetch("/api/code?action=git");
     if (gitRes.ok) {
       const gitData = (await gitRes.json()) as { branch?: string };
       if (gitData.branch) setGitBranch(gitData.branch);
     }
+    return list;
   };
 
   const openFile = async (rel: string) => {
@@ -437,8 +439,15 @@ export function CodingWorkspacePanel() {
   };
 
   useEffect(() => {
-    void loadTree();
-    void openFile("src/lib/sarisa-core.ts");
+    void (async () => {
+      const list = await loadTree();
+      const preferred = list.some((f) => f.path === "src/lib/sarisa-core.ts")
+        ? "src/lib/sarisa-core.ts"
+        : list[0]?.path;
+      if (preferred) {
+        await openFile(preferred);
+      }
+    })();
   }, []);
 
   const previewDiff = async () => {

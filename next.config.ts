@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  outputFileTracingIncludes: {
+    "/api/code": ["./src/lib/**", "./src/data/**"],
+  },
   outputFileTracingExcludes: {
     "/**": [
       ".venv/**",

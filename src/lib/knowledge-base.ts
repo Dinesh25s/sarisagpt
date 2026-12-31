@@ -156,6 +156,15 @@ export function getStaticKnowledgeCorpus(): KnowledgeChunk[] {
 
   // 9. Lab Build Recipes
   for (const rec of roboticsCatalog.labRecipes) {
+    const formattedSteps = Array.isArray(rec.steps)
+      ? rec.steps
+          .map((s) =>
+            typeof s === "string"
+              ? s
+              : `${s.n ? `${s.n}. ` : ""}${s.title || ""}${s.detail ? `: ${s.detail}` : ""}`.trim(),
+          )
+          .join(" -> ")
+      : "";
     chunks.push({
       id: `lab-${rec.id}`,
       title: `Lab Recipe: ${rec.title}`,
@@ -163,7 +172,7 @@ export function getStaticKnowledgeCorpus(): KnowledgeChunk[] {
       domain: rec.domain,
       sourceLabel: `RoboAtlas Lab (${rec.difficulty})`,
       tags: [rec.domain, "hardware", "wiring", "bom", ...rec.stackIds],
-      text: `${rec.title} (${rec.difficulty}). Goal: ${rec.goal}. ${rec.summary}\nWiring: ${rec.wiring.join("; ")}\nSteps: ${rec.steps.join(" -> ")}\nStacks: ${rec.stackIds.join(", ")}`,
+      text: `${rec.title} (${rec.difficulty}). Goal: ${rec.goal}. ${rec.summary}\nWiring: ${rec.wiring.join("; ")}\nSteps: ${formattedSteps}\nStacks: ${rec.stackIds.join(", ")}`,
     });
   }
 
