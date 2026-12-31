@@ -11,6 +11,7 @@ from sarisa.coding.agent import CodeWorkspaceAgent
 from sarisa.core.config import get_settings
 from sarisa.knowledge.rag import KnowledgeIndex
 from sarisa.mathematics.engine import MathVerifier
+from sarisa.memory.db_store import get_db_repository
 from sarisa.memory.store import get_memory_store
 from sarisa.model_gateway.gateway import GatewayMessage, GatewayRequest, ModelGateway
 from sarisa.model_gateway.registry import list_models
@@ -19,19 +20,23 @@ from sarisa.physics.engine import PhysicsEngine
 from sarisa.research.engine import ResearchEngine
 from sarisa.robotics.engine import RoboticsAnalyzer
 from sarisa.routing.router import RoutingMode
+from sarisa.security.guards import validate_upload_metadata
 from sarisa.simulation.ekf_precision_landing import EkfLandingConfig, run_ekf_precision_landing
 from sarisa.verification.dataset_exporter import export_verified_traces_jsonl
 
 app = FastAPI(title="SarisaGPT Research Laboratory API", version="2.0.0")
 
 settings = get_settings()
+db_repo = get_db_repository()
+get_memory_store().attach_repo(db_repo)
+get_usage_ledger().attach_repo(db_repo)
 orchestrator = LabOrchestrator()
 math_verifier = MathVerifier()
 physics_engine = PhysicsEngine()
 robotics_analyzer = RoboticsAnalyzer(settings=settings)
 research_engine = ResearchEngine(settings=settings)
 code_agent = CodeWorkspaceAgent(workspace_root=settings.workspace_root, timeout_sec=settings.code_sandbox_timeout_sec)
-knowledge_index = KnowledgeIndex()
+knowledge_index = KnowledgeIndex(repo=db_repo)
 
 
 class RouteBody(BaseModel):
@@ -90,6 +95,38 @@ class ExportJsonlBody(BaseModel):
     records: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class ProjectCreateBody(BaseModel):
+    name: str
+    domain: str = "robotics"
+    description: str = ""
+    pinned_model: str | None = None
+    default_mode: str = "auto"
+    tags: list[str] = Field(default_factory=list)
+
+
+class PinModelBody(BaseModel):
+    pinned_model: str | None = None
+
+
+class RagPageBody(BaseModel):
+    page: int = 1
+    text: str
+
+
+class RagIngestBody(BaseModel):
+    filename: str
+    pages: list[RagPageBody]
+    collection: str = "default"
+    size_bytes: int | None = None
+
+
+class RagSearchBody(BaseModel):
+    query: str
+    collection: str | None = None
+    top_k: int = 5
+    latest_only: bool = True
+
+
 @app.get("/health")
 def health() -> dict[str, object]:
     return {
@@ -133,6 +170,84 @@ def api_usage() -> dict[str, object]:
 @app.get("/v1/projects")
 def api_list_projects() -> dict[str, object]:
     return {"projects": [p.model_dump(mode="json") for p in get_memory_store().list_projects()]}
+
+
+@app.post("/v1/projects")
+def api_create_project(body: ProjectCreateBody) -> dict[str, object]:
+    proj = get_memory_store().create_project(
+        name=body.name,
+        domain=body.domain,
+        description=body.description,
+        pinned_model=body.pinned_model,
+        default_mode=body.default_mode,
+        tags=body.tags,
+    )
+    return {"project": proj.model_dump(mode="json")}
+
+
+@app.patch("/v1/projects/{project_id}/pin-model")
+def api_pin_project_model(project_id: str, body: PinModelBody) -> dict[str, object]:
+    proj = get_memory_store().pin_model(project_id, body.pinned_model)
+    if proj is None:
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+    return {"project": proj.model_dump(mode="json")}
+
+
+@app.post("/v1/rag/ingest")
+def api_rag_ingest(body: RagIngestBody) -> dict[str, object]:
+    raw_pages = [(p.page, p.text) for p in body.pages]
+    est_bytes = body.size_bytes if body.size_bytes is not None else sum(len(t.encode("utf-8")) for _, t in raw_pages)
+    ok, reason = validate_upload_metadata(body.filename, est_bytes, max_mb=settings.upload_max_mb)
+    if not ok:
+        raise HTTPException(status_code=400, detail=reason)
+    doc, dup = knowledge_index.ingest_pages(
+        filename=body.filename,
+        pages=raw_pages,
+        collection=body.collection,
+    )
+    doc_chunks = [c.model_dump(mode="json") for c in knowledge_index.chunks if c.doc_id == doc.doc_id]
+    return {
+        "duplicate_skipped": dup,
+        "document": doc.model_dump(mode="json"),
+        "chunk_count": doc.chunk_count,
+        "chunks": doc_chunks,
+    }
+
+
+@app.post("/v1/rag/search")
+def api_rag_search(body: RagSearchBody) -> dict[str, object]:
+    if not body.query.strip():
+        raise HTTPException(status_code=400, detail="Search query is required.")
+    hits = knowledge_index.search(
+        query=body.query,
+        collection=body.collection,
+        top_k=body.top_k,
+        latest_only=body.latest_only,
+    )
+    return {"results": [h.model_dump(mode="json") for h in hits]}
+
+
+@app.get("/v1/rag/documents")
+def api_rag_documents(collection: str | None = None) -> dict[str, object]:
+    docs = [
+        d.model_dump(mode="json")
+        for d in knowledge_index.documents.values()
+        if collection is None or d.collection == collection
+    ]
+    return {"documents": docs}
+
+
+@app.delete("/v1/rag/documents/{doc_id}")
+def api_rag_delete(doc_id: str) -> dict[str, object]:
+    deleted = knowledge_index.delete_document(doc_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
+    return {"deleted": True, "doc_id": doc_id}
+
+
+@app.get("/v1/rag/export")
+def api_rag_export(collection: str | None = None) -> dict[str, object]:
+    return knowledge_index.export_collection(collection=collection)
 
 
 @app.post("/v1/research/search")

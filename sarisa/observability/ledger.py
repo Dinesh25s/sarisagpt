@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from functools import lru_cache
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -30,11 +31,36 @@ class AuditEvent(BaseModel):
 
 
 class UsageLedger:
-    """In-memory + exportable ledger tracking requests, tokens, cached savings, INR/USD spend & audit events."""
+    """In-memory + SQLite/PostgreSQL persisted ledger tracking requests, tokens, spend & audit events."""
 
-    def __init__(self) -> None:
+    def __init__(self, repo: Any | None = None) -> None:
         self.entries: list[UsageEntry] = []
         self.audit_events: list[AuditEvent] = []
+        self._repo: Any | None = None
+        if repo is not None:
+            self.attach_repo(repo)
+
+    def attach_repo(self, repo: Any) -> None:
+        self._repo = repo
+        rows = repo.load_usage_rows()
+        if rows and not self.entries:
+            for r in rows:
+                ts = r["timestamp"]
+                if isinstance(ts, datetime) and ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=UTC)
+                self.entries.append(
+                    UsageEntry(
+                        timestamp=ts,
+                        model_id=str(r["model_id"]),
+                        provider=str(r["provider"]),
+                        prompt_tokens=int(r["prompt_tokens"]),
+                        completion_tokens=int(r["completion_tokens"]),
+                        cached_tokens=int(r["cached_tokens"]),
+                        cost_usd=float(r["cost_usd"]),
+                        cost_inr=float(r["cost_inr"]),
+                        latency_ms=float(r["latency_ms"]),
+                    )
+                )
 
     def record_usage(
         self,
@@ -58,6 +84,17 @@ class UsageLedger:
             latency_ms=latency_ms,
         )
         self.entries.append(entry)
+        if self._repo is not None:
+            self._repo.record_usage_row(
+                model_id=model_id,
+                provider=provider,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cached_tokens=cached_tokens,
+                cost_usd=cost_usd,
+                cost_inr=cost_inr,
+                latency_ms=latency_ms,
+            )
         return entry
 
     def record_audit(self, action: str, actor: str = "system", status: str = "ok", detail: str = "") -> AuditEvent:

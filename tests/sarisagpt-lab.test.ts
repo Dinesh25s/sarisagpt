@@ -39,4 +39,77 @@ describe("SarisaGPT v2.0 Core & Laboratory Verification", () => {
     expect(d.primaryModel).toBe("Qwen/Qwen4-35B-A3B");
     expect(d.warnings.length).toBeGreaterThan(0);
   });
+
+  it("plans research subqueries, detects contradictions, separates facts vs preprints, and renders markdown report", async () => {
+    const {
+      planResearchQueries,
+      detectContradictions,
+      buildEpistemicBreakdown,
+      renderMarkdownReport,
+      formatBibtexEntry,
+    } = await import("@/lib/research-engine");
+    const subq = planResearchQueries("Design Extended Kalman Filter for autonomous UAV precision landing");
+    expect(subq.length).toBe(2);
+    expect(subq[1]).toContain("benchmark ablation");
+
+    const p1 = {
+      externalId: "p1",
+      source: "openalex" as const,
+      title: "EKF Vision Landing",
+      authors: ["A. Author"],
+      year: 2025,
+      venue: "IEEE RA-L",
+      doi: "10.1109/LRA.2025.999",
+      url: "https://doi.org/10.1109/LRA.2025.999",
+      abstract: "Our estimator outperforms baseline under turbulent winds.",
+      wrappedAbstract: "<untrusted_context>...</untrusted_context>",
+      injectionFlagged: false,
+      citationCount: 12,
+      epistemicStatus: "peer_reviewed" as const,
+      bibtex: formatBibtexEntry({
+        externalId: "p1",
+        source: "openalex",
+        title: "EKF Vision Landing",
+        authors: ["A. Author"],
+        year: 2025,
+        venue: "IEEE RA-L",
+        doi: "10.1109/LRA.2025.999",
+        url: "https://doi.org/10.1109/LRA.2025.999",
+        abstract: "Our estimator outperforms baseline.",
+        wrappedAbstract: "",
+        injectionFlagged: false,
+        citationCount: 12,
+        epistemicStatus: "peer_reviewed",
+      }),
+    };
+    const p2 = {
+      ...p1,
+      externalId: "p2",
+      source: "arxiv" as const,
+      title: "Motion Blur Degradation Study",
+      venue: "arXiv Preprint",
+      doi: null,
+      abstract: "AprilTag tracking fails when yaw angular rate causes blur.",
+      epistemicStatus: "preprint" as const,
+    };
+
+    const contradictions = detectContradictions([p1, p2]);
+    expect(contradictions.length).toBe(1);
+    const eb = buildEpistemicBreakdown([p1, p2], []);
+    expect(eb.establishedFacts.length).toBe(1);
+    expect(eb.preprintsAndHypotheses.length).toBe(1);
+    const md = renderMarkdownReport({
+      query: "EKF Landing",
+      plannedSubqueries: subq,
+      papers: [p1, p2],
+      sourcesQueried: ["openalex", "arxiv"],
+      extractedEquations: [],
+      contradictions,
+      epistemicBreakdown: eb,
+      bibtexBundle: p1.bibtex,
+      warnings: [],
+    });
+    expect(md).toContain("## Established Peer-Reviewed Evidence");
+    expect(md).toContain("## Divergence & Failure Mode Signals");
+  });
 });
