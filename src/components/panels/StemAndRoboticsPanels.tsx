@@ -18,7 +18,7 @@ import type { EkfLandingSimulationOutput } from "@/lib/ekf-precision-landing";
 
 export function MathematicsPanel() {
   const [expr, setExpr] = useState("x^3 + sin(2*x)");
-  const [operation, setOperation] = useState<"diff" | "integrate" | "simplify" | "solve" | "evaluate">("diff");
+  const [operation, setOperation] = useState<"diff" | "integrate" | "simplify" | "solve" | "taylor" | "ode" | "evaluate">("diff");
   const [evalAt, setEvalAt] = useState("1.0");
   const [lower, setLower] = useState("0");
   const [upper, setUpper] = useState("3");
@@ -27,10 +27,13 @@ export function MathematicsPanel() {
     result_str?: string;
     numeric_eval?: number | null;
     numericValue?: number | null;
+    roots?: number[];
     latex?: string;
     residual_check?: number | null;
     residualCheck?: number | null;
     verified?: boolean;
+    steps?: string[];
+    assumptions?: string[];
     notes?: string[];
     notebook_json?: string;
     notebookJson?: string;
@@ -82,7 +85,7 @@ export function MathematicsPanel() {
               Sarisa Mathematics &amp; Verification Engine
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              SymPy symbolic algebra/calculus (when FastAPI online) + safe deterministic numerical finite-difference / Simpson verifier.
+              SymPy symbolic calculus/ODEs (when FastAPI online) + safe deterministic numerical root-bracketing, Taylor &amp; Simpson verifier.
             </p>
           </div>
           {(result?.notebook_json || result?.notebookJson) && (
@@ -100,7 +103,7 @@ export function MathematicsPanel() {
           <input
             value={expr}
             onChange={(e) => setExpr(e.target.value)}
-            placeholder="Expression in x, e.g. x^3 + sin(2*x)"
+            placeholder="Expression in x, e.g. x^3 + sin(2*x) or y'(x)+2*y(x)=0"
             className="sr-panel-strong sm:col-span-2 rounded-xl px-3 py-2 font-mono text-sm outline-none"
           />
           <select
@@ -110,9 +113,11 @@ export function MathematicsPanel() {
           >
             <option value="diff">Derivative (d/dx)</option>
             <option value="integrate">Integral</option>
-            <option value="evaluate">Evaluate f(x)</option>
+            <option value="solve">Solve Roots (f(x)=0)</option>
+            <option value="taylor">Taylor / Maclaurin Series</option>
             <option value="simplify">Simplify (SymPy)</option>
-            <option value="solve">Solve Roots (SymPy)</option>
+            <option value="ode">Solve ODE (dsolve)</option>
+            <option value="evaluate">Evaluate f(x)</option>
           </select>
           <button
             type="button"
@@ -133,7 +138,7 @@ export function MathematicsPanel() {
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[var(--text-muted)]">Integral lower bound</span>
+            <span className="text-[var(--text-muted)]">Lower / Root bracket min</span>
             <input
               value={lower}
               onChange={(e) => setLower(e.target.value)}
@@ -141,7 +146,7 @@ export function MathematicsPanel() {
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[var(--text-muted)]">Integral upper bound</span>
+            <span className="text-[var(--text-muted)]">Upper / Root bracket max</span>
             <input
               value={upper}
               onChange={(e) => setUpper(e.target.value)}
@@ -166,6 +171,19 @@ export function MathematicsPanel() {
             {(result.numeric_eval ?? result.numericValue) !== undefined && (
               <p className="font-mono text-xs">
                 Numeric Value: <strong>{String(result.numeric_eval ?? result.numericValue)}</strong>
+              </p>
+            )}
+            {result.steps && result.steps.length > 0 && (
+              <div className="space-y-1 border-t border-emerald-500/15 pt-2 text-xs">
+                <p className="font-semibold text-emerald-300">Derivation Steps</p>
+                {result.steps.map((s, i) => (
+                  <p key={i} className="font-mono text-[11px] text-slate-200">{s}</p>
+                ))}
+              </div>
+            )}
+            {result.assumptions && result.assumptions.length > 0 && (
+              <p className="text-[11px] text-amber-200/80">
+                Assumptions: {result.assumptions.join(" · ")}
               </p>
             )}
             {result.notes?.map((n, i) => (

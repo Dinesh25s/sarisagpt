@@ -112,4 +112,27 @@ describe("SarisaGPT v2.0 Core & Laboratory Verification", () => {
     expect(md).toContain("## Established Peer-Reviewed Evidence");
     expect(md).toContain("## Divergence & Failure Mode Signals");
   });
+
+  it("solves real roots & computes Maclaurin series in TypeScript math fallback cleanly", async () => {
+    const { runTypeScriptMathSolver } = await import("@/lib/math-physics-engine");
+    const rootRes = runTypeScriptMathSolver({
+      expr: "x^2 - 5*x + 6",
+      operation: "solve",
+      lower: 0,
+      upper: 5,
+    });
+    expect(rootRes.verified).toBe(true);
+    expect(rootRes.roots?.length).toBe(2);
+    expect(rootRes.roots?.[0]).toBeCloseTo(2, 4);
+    expect(rootRes.roots?.[1]).toBeCloseTo(3, 4);
+
+    const tayRes = runTypeScriptMathSolver({
+      expr: "exp(x)",
+      operation: "taylor",
+      xValue: 0.2,
+    });
+    expect(tayRes.verified).toBe(true);
+    expect(tayRes.numericValue).toBeCloseTo(Math.exp(0.2), 3);
+    expect(tayRes.steps.length).toBeGreaterThanOrEqual(2);
+  });
 });

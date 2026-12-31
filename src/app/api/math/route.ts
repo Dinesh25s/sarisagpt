@@ -8,7 +8,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       expr?: string;
-      operation?: "simplify" | "diff" | "integrate" | "solve" | "taylor" | "factor" | "evaluate";
+      operation?: "simplify" | "diff" | "integrate" | "solve" | "taylor" | "factor" | "ode" | "evaluate";
       variable?: string;
       evalAt?: number;
       lowerBound?: number;
@@ -43,7 +43,13 @@ export async function POST(req: NextRequest) {
         ? "diff_numeric"
         : body.operation === "integrate"
           ? "integrate_numeric"
-          : "evaluate";
+          : body.operation === "solve"
+            ? "solve"
+            : body.operation === "taylor"
+              ? "taylor"
+              : body.operation === "simplify" || body.operation === "factor"
+                ? "simplify"
+                : "evaluate";
     const result = runTypeScriptMathSolver({
       expr,
       operation: op,

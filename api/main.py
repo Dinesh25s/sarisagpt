@@ -297,6 +297,33 @@ def api_math_solve(body: MathBody) -> dict[str, object]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+class LinearSystemBody(BaseModel):
+    a_matrix: list[list[float]]
+    b_vector: list[float]
+
+
+class QpBody(BaseModel):
+    q_matrix: list[list[float]]
+    c_vector: list[float]
+    bounds: list[tuple[float, float]] | None = None
+
+
+@app.post("/v1/math/linear-system")
+def api_math_linear_system(body: LinearSystemBody) -> dict[str, object]:
+    try:
+        return math_verifier.solve_linear_system(body.a_matrix, body.b_vector)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/v1/math/qp")
+def api_math_qp(body: QpBody) -> dict[str, object]:
+    try:
+        return math_verifier.solve_constrained_qp(body.q_matrix, body.c_vector, bounds=body.bounds)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/v1/physics/dimensions")
 def api_physics_dimensions(body: DimensionsBody) -> dict[str, object]:
     try:
