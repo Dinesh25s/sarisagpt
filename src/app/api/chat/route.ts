@@ -10,6 +10,7 @@ import { buildSystemPrompt, synthesizeZeroWaitReply } from "@/lib/response-synth
 import type { OcrDocumentChunk } from "@/lib/hybrid-rag";
 import {
   buildObservableTrace,
+  globalProviderBreaker,
   routeWithSarisaCore,
   type CoreRoutingMode,
 } from "@/lib/sarisa-core";
@@ -35,6 +36,7 @@ interface ChatRequestBody {
   apiKey?: string;
   customBaseUrl?: string;
   ocrChunks?: OcrDocumentChunk[];
+  stream?: boolean;
 }
 
 interface ProviderCandidate {
@@ -43,6 +45,26 @@ interface ProviderCandidate {
   model: string;
   canonicalModelId: string;
   providerName: string;
+}
+
+function clampMaxTokensByBudget(
+  canonicalModelId: string,
+  promptChars: number,
+  requestedMaxTokens: number,
+): number {
+  const maxUsd = Number(process.env.SARISA_MAX_COST_PER_REQUEST_USD || 0.1);
+  const spec = CLOUD_OPENSOURCE_MODELS.find((m) => m.id === canonicalModelId);
+  if (!spec || spec.outputUsdPer1m <= 0) return requestedMaxTokens;
+
+  const estPromptToks = Math.max(1, Math.ceil(promptChars / 4));
+  const est = estimateTokenCost(canonicalModelId, estPromptToks, requestedMaxTokens, 0);
+  if (est.costUsd <= maxUsd) return requestedMaxTokens;
+
+  const promptUsd = (estPromptToks / 1_000_000) * spec.inputUsdPer1m;
+  const remaining = maxUsd - promptUsd;
+  if (remaining <= 0.0005) return 0;
+  const allowedOut = Math.floor((remaining / spec.outputUsdPer1m) * 1_000_000);
+  return Math.max(128, Math.min(requestedMaxTokens, allowedOut));
 }
 
 function buildProviderCandidates(
@@ -54,7 +76,6 @@ function buildProviderCandidates(
   const userKey = body.apiKey?.trim();
   const candidates: ProviderCandidate[] = [];
 
-  // Only allow server-configured custom OpenAI-compat endpoint to prevent SSRF via untrusted body.customBaseUrl
   if (!body.customBaseUrl && (reqProvider === "custom" || (reqProvider === "auto" && process.env.OPENAI_COMPAT_BASE_URL?.trim()))) {
     const base = (process.env.OPENAI_COMPAT_BASE_URL || "").trim().replace(/\/$/, "");
     const key = userKey || process.env.OPENAI_COMPAT_API_KEY?.trim() || "ollama";
@@ -129,6 +150,46 @@ function buildProviderCandidates(
   return candidates;
 }
 
+function toSseResponse(payload: {
+  reply: string;
+  modelUsed: string;
+  providerUsed: string;
+  routingDecision: ReturnType<typeof routeWithSarisaCore>;
+  reasoningTrace: ReturnType<typeof buildObservableTrace>;
+  toolResults: ToolExecutionResult[];
+  citations: unknown[];
+}) {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (event: string, data: unknown) => {
+        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      };
+      send("meta", {
+        modelUsed: payload.modelUsed,
+        providerUsed: payload.providerUsed,
+        routingDecision: payload.routingDecision,
+        toolResults: payload.toolResults,
+      });
+
+      const chunks = payload.reply.match(/[\s\S]{1,48}/g) || [payload.reply];
+      for (const ch of chunks) {
+        send("token", { delta: ch });
+      }
+      send("done", payload);
+      controller.close();
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+    },
+  });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as ChatRequestBody;
@@ -148,7 +209,6 @@ export async function POST(req: NextRequest) {
       allowRestricted: Boolean(body.allowRestricted),
     });
 
-    // Screen and wrap OCR / uploaded RAG chunks inside <untrusted_context>
     const rawChunks: OcrDocumentChunk[] = Array.isArray(body.ocrChunks) ? body.ocrChunks.slice(0, 60) : [];
     let injectionWarnings = 0;
     const sanitizedChunks: OcrDocumentChunk[] = rawChunks.map((chunk) => {
@@ -181,7 +241,7 @@ export async function POST(req: NextRequest) {
         1: { status: "completed", summary: routingDecision.rationale },
         2: {
           status: "completed",
-          summary: `Mode=${routingDecision.resolvedMode}, primary=${modelLabel} (${routingDecision.licenseName})`,
+          summary: `Mode=${routingDecision.resolvedMode} (T=${routingDecision.temperature}, max_tok=${routingDecision.maxTokens}), primary=${modelLabel} (${routingDecision.licenseName})`,
         },
         3: {
           status: "completed",
@@ -203,6 +263,16 @@ export async function POST(req: NextRequest) {
         12: { status: "completed", summary: "Committed token, INR cost, and audit record." },
       });
 
+    const respond = (payload: {
+      reply: string;
+      modelUsed: string;
+      providerUsed: string;
+      routingDecision: ReturnType<typeof routeWithSarisaCore>;
+      reasoningTrace: ReturnType<typeof buildObservableTrace>;
+      toolResults: ToolExecutionResult[];
+      citations: unknown[];
+    }) => (body.stream ? toSseResponse(payload) : NextResponse.json(payload));
+
     if (candidates.length === 0) {
       const synth = synthesizeZeroWaitReply({
         query: lastUser,
@@ -214,7 +284,7 @@ export async function POST(req: NextRequest) {
         : routingMode === "local_private"
           ? "Local/Private Mode (No External Calls)"
           : "SARISAGPT Instant Deterministic & RAG Engine";
-      return NextResponse.json({
+      return respond({
         reply: synth.reply,
         modelUsed: reason,
         providerUsed: "Local Deterministic Grounding",
@@ -229,8 +299,25 @@ export async function POST(req: NextRequest) {
     const fallbackErrors: string[] = [];
 
     for (const candidate of candidates) {
+      if (!globalProviderBreaker.allow(candidate.baseUrl)) {
+        fallbackErrors.push(`${candidate.canonicalModelId}: circuit breaker OPEN`);
+        continue;
+      }
+
+      const systemText = `${routingDecision.specialistPrefix}\n\n${buildSystemPrompt(mode, toolContextSummary)}`;
+      const promptChars = systemText.length + messages.slice(-8).reduce((a, m) => a + m.content.length, 0);
+      const maxTok = clampMaxTokensByBudget(
+        candidate.canonicalModelId,
+        promptChars,
+        routingDecision.maxTokens,
+      );
+      if (maxTok <= 0) {
+        fallbackErrors.push(`${candidate.canonicalModelId}: per-request USD cap reached`);
+        continue;
+      }
+
       const apiMessages: Array<Record<string, unknown>> = [
-        { role: "system", content: buildSystemPrompt(mode, toolContextSummary) },
+        { role: "system", content: systemText },
         ...messages.slice(-8).map((m) => ({ role: m.role, content: m.content })),
       ];
       let finalReply = "";
@@ -253,17 +340,21 @@ export async function POST(req: NextRequest) {
               messages: apiMessages,
               tools: SARISAGPT_TOOLS,
               tool_choice: "auto",
-              temperature: 0.25,
-              max_tokens: 1800,
+              temperature: routingDecision.temperature,
+              max_tokens: maxTok,
             }),
           });
           clearTimeout(timeoutId);
 
           if (!resp.ok) {
+            if (resp.status >= 500 || resp.status === 429) {
+              globalProviderBreaker.recordFailure(candidate.baseUrl);
+            }
             const errText = await resp.text().catch(() => "");
             throw new Error(`HTTP ${resp.status}: ${errText.slice(0, 180)}`);
           }
 
+          globalProviderBreaker.recordSuccess(candidate.baseUrl);
           const json = (await resp.json()) as {
             choices?: Array<{
               message?: {
@@ -329,6 +420,7 @@ export async function POST(req: NextRequest) {
           break;
         } catch (err) {
           clearTimeout(timeoutId);
+          globalProviderBreaker.recordFailure(candidate.baseUrl);
           fallbackErrors.push(
             `${candidate.canonicalModelId}: ${err instanceof Error ? err.message : "network error"}`,
           );
@@ -343,7 +435,7 @@ export async function POST(req: NextRequest) {
           mode,
           toolResults: allToolResults,
         });
-        return NextResponse.json({
+        return respond({
           reply: finalReply,
           modelUsed: candidate.canonicalModelId,
           providerUsed: candidate.providerName,
@@ -356,7 +448,7 @@ export async function POST(req: NextRequest) {
     }
 
     const synth = synthesizeZeroWaitReply({ query: lastUser, mode, toolResults: allToolResults });
-    return NextResponse.json({
+    return respond({
       reply: `${synth.reply}\n\n---\n*Cloud model fallback triggered (${fallbackErrors.join("; ") || "provider unavailable"}); served from deterministic SARISAGPT Grounding Engine.*`,
       modelUsed: "SARISAGPT Deterministic Grounded Fallback",
       providerUsed: "Fallback Chain",
