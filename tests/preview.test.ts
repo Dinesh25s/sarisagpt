@@ -7,6 +7,7 @@ it("omits unknown year", () =>
   expect(
     formatBibtexEntry({
       externalId: "x",
+      wrappedAbstract: "", injectionFlagged: false,
       title: "Motion",
       authors: [],
       year: null,

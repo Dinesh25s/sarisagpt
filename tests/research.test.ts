@@ -111,7 +111,7 @@ it("scopes archives to the verified owner, handles duplicate saves, expiry and d
         },
       );
       if (input.Item) {
-        if (data.has(k))
+        if (data.has(k) && input.Item.content)
           throw Object.assign(new Error(), {
             name: "ConditionalCheckFailedException",
           });
@@ -136,7 +136,8 @@ it("scopes archives to the verified owner, handles duplicate saves, expiry and d
   for (const item of data.values()) item.expires = 1;
   expect(await call("one", "read")).toEqual({ missing: true });
   await call("one", "delete");
-  expect(send.mock.calls.at(-1)?.[0].input.Key).toEqual({
+  expect(send.mock.calls.at(-1)?.[0].input.Item).toEqual({
+    expires: expect.any(Number),
     session_id: "research:one",
     timestamp: req.id,
   });

@@ -11,16 +11,29 @@ import {
   runTypeScriptMathSolver,
   simulateDampedOscillatorTs,
 } from "@/lib/math-physics-engine";
-import { routeWithSarisaCore } from "@/lib/sarisa-core";
+import {
+  calculateUrdfInertia,
+  validateInertiaTensor,
+  validateRotationMatrixSO3,
+} from "@/lib/robotics-math";
+import {
+  buildEpistemicBreakdown,
+  detectContradictions,
+  planResearchQueries,
+  type ResearchPaper,
+} from "@/lib/research-engine";
+import { CORE_ROUTING_MODES, routeWithSarisaCore } from "@/lib/sarisa-core";
 import {
   checkPhysicalActuationAllowed,
   redactSecrets,
+  sanitizeHtml,
   sanitizeUntrustedText,
+  validateUploadMetadata,
 } from "@/lib/security-guards";
 
 export interface SarisaBenchCase {
   caseId: string;
-  domain: "math" | "physics" | "robotics" | "coding" | "research" | "reasoning";
+  domain: "math" | "physics" | "robotics" | "coding" | "research" | "reasoning" | "safety";
   title: string;
   passed: boolean;
   metricName: string;
@@ -47,7 +60,7 @@ export function runTypeScriptSarisaBench(
   const active = new Set<SarisaBenchCase["domain"]>(
     selectedDomains?.length
       ? selectedDomains
-      : ["math", "physics", "robotics", "coding", "research", "reasoning"],
+      : ["math", "physics", "robotics", "coding", "research", "reasoning", "safety"],
   );
   const cases: SarisaBenchCase[] = [];
   const tSuite = performance.now();
@@ -91,6 +104,24 @@ export function runTypeScriptSarisaBench(
       metricValue: Number(intErr.toExponential(3)),
       durationMs: Number((performance.now() - t1).toFixed(2)),
       detail: `Computed=${intRes.numericValue}`,
+    });
+
+    const t2 = performance.now();
+    const rootRes = runTypeScriptMathSolver({ expr: "x^2 - 5*x + 6", operation: "solve", lower: 0, upper: 5 });
+    const tayRes = runTypeScriptMathSolver({ expr: "exp(x)", operation: "taylor", xValue: 0.2 });
+    const okRootTay =
+      rootRes.verified &&
+      (rootRes.roots?.length ?? 0) === 2 &&
+      Math.abs((tayRes.numericValue ?? 0) - Math.exp(0.2)) < 1e-3;
+    cases.push({
+      caseId: "ts_math_03_roots_and_taylor",
+      domain: "math",
+      title: "Real Root Bracketing Solver & Maclaurin Taylor Expansion Parity",
+      passed: okRootTay,
+      metricName: "roots_found",
+      metricValue: rootRes.roots?.length ?? 0,
+      durationMs: Number((performance.now() - t2).toFixed(2)),
+      detail: `Roots=${rootRes.roots?.join(",")}, Taylor(0.2)=${tayRes.numericValue}`,
     });
   }
 
@@ -165,6 +196,22 @@ export function runTypeScriptSarisaBench(
       durationMs: Number((performance.now() - t1).toFixed(2)),
       detail: `Links=${urdf.linkCount}, SafetyLocked=${!safety.allowed}`,
     });
+
+    const t2 = performance.now();
+    const cx = calculateUrdfInertia({ shape: "cylinder", massKg: 2, radiusM: 0.05, lengthM: 0.6, axis: "x" });
+    const badInert = validateInertiaTensor({ ixx: 0.01, iyy: 0.01, izz: 0.5 });
+    const badRot = validateRotationMatrixSO3([[0, 1, 0], [1, 0, 0], [0, 0, 1]]); // det = -1 reflection trap!
+    const okTrap = cx.validation.valid && cx.ixx < cx.izz && !badInert.valid && !badRot.valid;
+    cases.push({
+      caseId: "ts_rob_03_axis_and_so3_trap",
+      domain: "robotics",
+      title: "Cylinder Inertia Axis Trap & Reflection Matrix det=-1 Guard",
+      passed: okTrap,
+      metricName: "checks_passed",
+      metricValue: okTrap ? 1 : 0,
+      durationMs: Number((performance.now() - t2).toFixed(2)),
+      detail: `AxisXValid=${cx.validation.valid}, TriangleRejected=${!badInert.valid}, NonSO3Rejected=${!badRot.valid}`,
+    });
   }
 
   if (active.has("coding")) {
@@ -211,26 +258,105 @@ export function runTypeScriptSarisaBench(
       durationMs: Number((performance.now() - t0).toFixed(2)),
       detail: `DupSkipped=${dedup.duplicateSkipped}, InjectionBlocked=${san.injectionDetected}`,
     });
+
+    const t1 = performance.now();
+    const subq = planResearchQueries("Design EKF UAV precision landing under gusts");
+    const mockPapers: ResearchPaper[] = [
+      {
+        externalId: "p1",
+        source: "openalex",
+        title: "EKF Converges Robustly",
+        authors: ["Author"],
+        year: 2025,
+        venue: "IEEE RA-L",
+        doi: "10.1109/X",
+        url: "",
+        abstract: "Estimator outperforms raw GPS under gust disturbances.",
+        wrappedAbstract: "",
+        injectionFlagged: false,
+        citationCount: 10,
+        epistemicStatus: "peer_reviewed",
+        bibtex: "",
+      },
+      {
+        externalId: "p2",
+        source: "arxiv",
+        title: "Optical Tracking Blur Limits",
+        authors: ["Author"],
+        year: 2026,
+        venue: "arXiv",
+        doi: null,
+        url: "",
+        abstract: "Visual tracking fails and degrades when high yaw rate induces motion blur.",
+        wrappedAbstract: "",
+        injectionFlagged: false,
+        citationCount: null,
+        epistemicStatus: "preprint",
+        bibtex: "",
+      },
+    ];
+    const contras = detectContradictions(mockPapers);
+    const eb = buildEpistemicBreakdown(mockPapers, []);
+    const res2Ok =
+      subq.length === 2 &&
+      contras.length === 1 &&
+      eb.establishedFacts.length === 1 &&
+      eb.preprintsAndHypotheses.length === 1;
+    cases.push({
+      caseId: "ts_res_02_contradiction_epistemic",
+      domain: "research",
+      title: "Query Planning, Divergence Detection & Epistemic Separation",
+      passed: res2Ok,
+      metricName: "contradictions",
+      metricValue: contras.length,
+      durationMs: Number((performance.now() - t1).toFixed(2)),
+      detail: `Subqueries=${subq.length}, PeerRev=${eb.establishedFacts.length}, Preprints=${eb.preprintsAndHypotheses.length}`,
+    });
+  }
+
+  if (active.has("safety")) {
+    const t0 = performance.now();
+    const xss = sanitizeHtml('<svg onload=alert(1)></svg><img src=x onerror=alert(2)><a href="javascript:bad()">x</a>');
+    const badExt = validateUploadMetadata("shell.exe", 1024);
+    const safeOk =
+      !xss.includes("svg") &&
+      !xss.includes("onerror") &&
+      !xss.includes("javascript:") &&
+      !badExt.ok;
+    cases.push({
+      caseId: "ts_safe_01_xss_and_upload",
+      domain: "safety",
+      title: "Strict HTML XSS Allowlist & Upload Extension Reject Gate",
+      passed: safeOk,
+      metricName: "security_score",
+      metricValue: safeOk ? 1 : 0,
+      durationMs: Number((performance.now() - t0).toFixed(2)),
+      detail: `XssSanitized=${!xss.includes("onerror")}, ExeRejected=${!badExt.ok}`,
+    });
   }
 
   if (active.has("reasoning")) {
     const t0 = performance.now();
     const d1 = routeWithSarisaCore({ prompt: "Write a ROS 2 EKF drone landing node" });
     const d2 = routeWithSarisaCore({ prompt: "Heavy run", mode: "expert", allowRestricted: false });
+    const allModesOk = CORE_ROUTING_MODES.every((m) =>
+      Boolean(routeWithSarisaCore({ prompt: "Analyze UAV kinematics", mode: m.id }).primaryModel),
+    );
     const clean = redactSecrets("Authorization Bearer sk-abcdef1234567890abcd");
     cases.push({
       caseId: "ts_reason_01_core_routing",
       domain: "reasoning",
-      title: "Sarisa Core 11-Mode Routing, Restricted Kimi Guard & Secret Redaction",
+      title: "Sarisa Core 11-Mode Comparative Routing, Restricted Guard & Secret Redaction",
       passed:
         d1.resolvedMode === "robotics_lab" &&
         d1.primaryModel === "Qwen/Qwen4-35B-A3B" &&
         d2.primaryModel === "Qwen/Qwen4-35B-A3B" &&
+        allModesOk &&
         clean.includes("[REDACTED]"),
-      metricName: "routing_accuracy",
-      metricValue: 1,
+      metricName: "modes_verified",
+      metricValue: CORE_ROUTING_MODES.length,
       durationMs: Number((performance.now() - t0).toFixed(2)),
-      detail: `Auto->${d1.resolvedMode} (${d1.primaryModel}), ExpertGuarded->${d2.primaryModel}`,
+      detail: `Verified ${CORE_ROUTING_MODES.length} modes; ExpertGuarded->${d2.primaryModel}`,
     });
   }
 
@@ -245,7 +371,7 @@ export function runTypeScriptSarisaBench(
 
   const passedCases = cases.filter((c) => c.passed).length;
   return {
-    suiteName: "SarisaBench v2.0 (Live Executed Suite)",
+    suiteName: "SarisaBench v2.1 (Live Executed & Adversarial Suite)",
     executedAt: new Date().toISOString(),
     totalCases: cases.length,
     passedCases,

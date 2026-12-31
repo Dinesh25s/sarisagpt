@@ -24,9 +24,31 @@ export async function POST(req: NextRequest) {
     };
 
     const action = body.action || "oscillator";
+    if (!["dimensions", "oscillator", "rotor_hover"].includes(action)) {
+      return NextResponse.json({ error: `Unsupported physics action: ${action}` }, { status: 400 });
+    }
+
+    const pyPayload =
+      action === "dimensions"
+        ? { lhs_unit: body.lhsUnit || "N", rhs_unit: body.rhsUnit || "kg*m/s^2" }
+        : action === "rotor_hover"
+          ? {
+              mass_kg: body.massKg ?? 2.5,
+              rotor_count: body.rotorCount ?? 4,
+              prop_diameter_m: body.propDiameterM ?? 0.38,
+              rpm: body.rpm ?? 6500,
+            }
+          : {
+              mass_kg: body.massKg ?? 1.8,
+              stiffness_k: body.stiffnessK ?? 36.0,
+              damping_c: body.dampingC ?? 6.0,
+              x0_m: body.x0M ?? 0.5,
+              duration_s: body.durationS ?? 4.0,
+            };
+
     const py = await queryPythonBackend<Record<string, unknown>>(
       `/v1/physics/${action}`,
-      { method: "POST", body: JSON.stringify(body) },
+      { method: "POST", body: JSON.stringify(pyPayload) },
       6000,
     );
     if (py.ok) {

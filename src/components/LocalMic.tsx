@@ -66,7 +66,7 @@ export function LocalMic({
       !confirm(
         native
           ? "Record up to 15 seconds for local recognition? The browser sends audio to the preview process on this computer only. No recording is saved. Review every number and unit."
-          : "Use the microphone for one local draft, up to 15 seconds? Audio is processed in memory in this browser. Check all units before submitting.",
+          : "Use the microphone for one local draft, up to 15 seconds? First use may download about 300 MB per language from Hugging Face. Audio is processed in memory in this browser. Check all units before submitting.",
       )
     )
       return;
@@ -153,10 +153,10 @@ export function LocalMic({
           }));
           worker.onerror = () => fail("Local recognizer unavailable.");
           worker.onmessage = ({ data }) =>
-            finish(data.text || "", "Whisper Base");
+            data.error ? fail("Model unavailable. Check your connection and available memory.") : finish(data.text || "", "Whisper");
           state.timer = window.setTimeout(
             () => fail("Recognition timed out."),
-            90000,
+            360000,
           );
           worker.postMessage({ samples, language: locale.split("-")[0] }, [
             samples.buffer,

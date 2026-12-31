@@ -28,3 +28,4 @@ workspace_sandbox/
 artifacts/
 
 /public/device/
+/.open-next/

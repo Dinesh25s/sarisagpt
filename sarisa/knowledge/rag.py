@@ -4,6 +4,7 @@ import hashlib
 import math
 import re
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -66,9 +67,55 @@ class SearchHit(BaseModel):
 class KnowledgeIndex:
     """Collection-scoped, SHA-256 deduplicated, versioned BM25 + lexical reranked RAG store."""
 
-    def __init__(self) -> None:
+    def __init__(self, repo: Any | None = None) -> None:
         self.documents: dict[str, DocumentRecord] = {}
         self.chunks: list[DocumentChunk] = []
+        self._repo: Any | None = None
+        if repo is not None:
+            self.attach_repo(repo)
+
+    def attach_repo(self, repo: Any) -> None:
+        self._repo = repo
+        docs = repo.load_documents()
+        chunk_counts: dict[str, int] = {}
+        chunks_loaded = repo.load_chunks()
+        for ch in chunks_loaded:
+            did = str(ch["doc_id"])
+            chunk_counts[did] = chunk_counts.get(did, 0) + 1
+            san = sanitize_untrusted_text(
+                str(ch["text"]),
+                source_label=f"{ch['filename']}#p{ch['page']}",
+            )
+            self.chunks.append(
+                DocumentChunk(
+                    chunk_id=str(ch["chunk_id"]),
+                    doc_id=did,
+                    filename=str(ch["filename"]),
+                    collection=str(ch["collection"]),
+                    page=int(ch["page"]),
+                    version=int(ch["version"]),
+                    text=str(ch["text"]),
+                    wrapped_text=san.wrapped_text,
+                    injection_flagged=san.injection_detected,
+                )
+            )
+        for d in docs:
+            did = str(d["doc_id"])
+            created_raw = d["created_at"]
+            created_dt = (
+                created_raw
+                if isinstance(created_raw, datetime)
+                else datetime.fromisoformat(str(created_raw))
+            )
+            self.documents[did] = DocumentRecord(
+                doc_id=did,
+                filename=str(d["filename"]),
+                collection=str(d["collection"]),
+                sha256_hash=str(d["sha256_hash"]),
+                version=int(d["version"]),
+                chunk_count=chunk_counts.get(did, 0),
+                created_at=created_dt,
+            )
 
     def ingest_pages(
         self,
@@ -133,6 +180,8 @@ class KnowledgeIndex:
         doc_rec.chunk_count = len(new_chunks)
         self.documents[doc_rec.doc_id] = doc_rec
         self.chunks.extend(new_chunks)
+        if self._repo is not None:
+            self._repo.save_document_and_chunks(doc_rec, new_chunks)
         return doc_rec, False
 
     def delete_document(self, doc_id: str) -> bool:
@@ -140,6 +189,8 @@ class KnowledgeIndex:
             return False
         del self.documents[doc_id]
         self.chunks = [c for c in self.chunks if c.doc_id != doc_id]
+        if self._repo is not None:
+            self._repo.delete_document(doc_id)
         return True
 
     def search(
@@ -214,3 +265,47 @@ class KnowledgeIndex:
         docs = [d.model_dump(mode="json") for d in self.documents.values() if collection is None or d.collection == collection]
         chunks = [c.model_dump(mode="json") for c in self.chunks if collection is None or c.collection == collection]
         return {"collection": collection or "all", "documents": docs, "chunks": chunks}
+
+    def evaluate_retrieval(
+        self,
+        cases: list[tuple[str, set[str], str | None]],
+        top_k: int = 5,
+    ) -> dict[str, float]:
+        """Measure Precision@k, MRR, and hit rate over (query, relevant_doc_ids, collection) pairs."""
+        if not cases:
+            return {"cases_evaluated": 0.0, "mean_precision_at_k": 0.0, "mrr": 0.0, "hit_rate": 0.0}
+        precisions: list[float] = []
+        rrs: list[float] = []
+        hits = 0
+        for query, relevant_ids, coll in cases:
+            res = self.search(query=query, collection=coll, top_k=top_k)
+            retrieved_docs = list(dict.fromkeys(r.doc_id for r in res))
+            precisions.append(precision_at_k(retrieved_docs, relevant_ids, top_k))
+            rr = reciprocal_rank(retrieved_docs, relevant_ids)
+            rrs.append(rr)
+            if rr > 0:
+                hits += 1
+        n = len(cases)
+        return {
+            "cases_evaluated": float(n),
+            "mean_precision_at_k": round(sum(precisions) / n, 4),
+            "mrr": round(sum(rrs) / n, 4),
+            "hit_rate": round(hits / n, 4),
+        }
+
+
+def precision_at_k(retrieved_doc_ids: list[str], relevant_doc_ids: set[str], k: int) -> float:
+    if k <= 0:
+        return 0.0
+    top = retrieved_doc_ids[:k]
+    if not top:
+        return 0.0
+    rel = sum(1 for did in top if did in relevant_doc_ids)
+    return round(rel / len(top), 4)
+
+
+def reciprocal_rank(retrieved_doc_ids: list[str], relevant_doc_ids: set[str]) -> float:
+    for idx, did in enumerate(retrieved_doc_ids, start=1):
+        if did in relevant_doc_ids:
+            return round(1.0 / idx, 4)
+    return 0.0

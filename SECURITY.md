@@ -11,7 +11,8 @@
 
 ## 3. Code Sandbox Containment
 - **Path Jailing:** `sarisa/coding/` resolves all relative file operations against the configured workspace root using strict canonical `resolve()` prefix checks. Escaping outside the repository or accessing `/etc`, `/proc`, `~/.ssh`, or `.env` files is blocked.
-- **Bounded Execution:** Subprocess commands (tests, linters, compilers) run with `SARISA_CODE_SANDBOX_TIMEOUT_SEC` (default 15 s), non-interactive stdin, sanitized environment variables (no secret keys inherited), and output byte limits.
+- **OS Resource Bounds & Scrubbed Environment:** Subprocess commands (tests, linters, compilers) run under POSIX `resource.setrlimit` bounds (`RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_NOFILE`, `RLIMIT_AS`), `start_new_session=True`, explicit secret-free `PATH`/`HOME`/`LANG` environment variables (never inheriting `OPENROUTER_API_KEY`, `HF_TOKEN`, `GROQ_API_KEY`, or cloud credentials), and output secret redaction.
+- **Gated Git Controls:** Creating branches or committing files enforces branch regex validation (`SAFE_BRANCH_RE`) and requires `human_approved=True`.
 
 ## 4. Robotics Physical Safety Interlocks
 - **Locked by Default:** `REQUIRE_HUMAN_ACTUATION_APPROVAL=true` and `ALLOW_PHYSICAL_HARDWARE_CONTROL=false`.
@@ -19,6 +20,7 @@
 - It does NOT automatically arm motors, publish live `/cmd_vel` / MAVLink `MAV_CMD_COMPONENT_ARM_DISARM` commands, or override flight-controller failsafes.
 - Generated ArduPilot/PX4/ROS 2 controllers emit explicit pre-flight checklist warnings, geofence bounds, EKF covariance divergence aborts, and fallback land/RTL triggers.
 
-## 5. Abuse Prevention & Audit Logging
-- Per-session/IP request throttling and daily/monthly INR & USD spending caps protect inference keys from runaway loops or quota exhaustion.
-- Sensitive operations (gateway calls, workspace file writes, code executions, safety interlock checks) append structured JSON audit records with timestamps, route names, and non-secret metadata.
+## 5. API Hardening, XSS Allowlist & Audit Logging
+- **Backend Auth & Origin Policy:** `api/main.py` enforces configurable `CORSMiddleware` allowlists (`SARISA_CORS_ORIGINS`), constant-time `x-sarisa-internal-key` verification (`hmac.compare_digest`) when `SARISA_INTERNAL_API_KEY` is configured, and `SlidingWindowRateLimiter` HTTP `429 Retry-After` enforcement.
+- **Client XSS Protection:** Rendered chat markdown passes through [`sanitizeHtml`](src/lib/security-guards.ts) enforcing a strict HTML tag/attribute allowlist blocking `<script>`, `<iframe>`, `<svg>`, `<object>`, event handlers (`on*`), and `javascript:`/`vbscript:` URIs.
+- **Observability & Backups:** Requests receive `X-Request-ID` tracing headers and emit JSON structured logs without logging prompts or secret tokens. Consistent database backups are verified with `scripts/backup_restore_db.py` (`PRAGMA integrity_check`).

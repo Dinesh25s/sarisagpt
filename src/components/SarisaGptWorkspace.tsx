@@ -365,13 +365,12 @@ function Workspace({
   const [uploadError, setUploadError] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Telemetry Bay state
+  // Telemetry & Projects state
   const [bayVehicle, setBayVehicle] = useState<BayVehicleMode>("multirotor");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const staticCorpus = useMemo(() => getStaticKnowledgeCorpus(), []);
-
   const landing =
     section === "chat" &&
     messages.length === 0 &&
@@ -404,7 +403,7 @@ function Workspace({
     setAllOcrChunks(store.chunks);
   }, [scope]);
 
-  // Initial capability probe
+  // Initial capability & project probe
   useEffect(() => {
     void detectWebGpuSupport().then(setWebGpuReady);
     void refreshOcrStore();
@@ -791,37 +790,127 @@ function Workspace({
             apiKey:
               backend === "cloud" && apiKey.trim() ? apiKey.trim() : undefined,
             allowRestricted,
-            ocrChunks: scoped.filter((chunk) => relevant.has(chunk.id)),
+            ocrChunks: scoped.filter((chunk) => relevant.has(chunk.id)),stream:true,
           }),
         });
-        const data = (await res.json()) as {
-          reply?: string;
-          modelUsed?: string;
-          routingDecision?: CoreRoutingDecision;
-          reasoningTrace?: ObservableStepSummary[];
-          toolResults?: ToolExecutionResult[];
-          citations?: RankedSearchResult[];
-        };
 
-        const finalText =
-          data.reply ||
-          synthesizeZeroWaitReply({
-            query: promptText,
-            mode: activeMode,
-            toolResults: preToolResults,
-          }).reply;
-        const botMsg: ChatMessage = {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          modelLabel: data.modelUsed || "Sarisa Core Deterministic",
-          content: finalText,
-          routingDecision: data.routingDecision,
-          reasoningTrace: data.reasoningTrace,
-          toolResults: data.toolResults || preToolResults,
-          citations: data.citations,
-        };
-        setMessages((prev) => [...prev, botMsg]);
-        if (autoSpeak) void speakReply(finalText);
+        const ctype = res.headers.get("content-type") || "";
+        if (ctype.includes("text/event-stream") && res.body) {
+          const msgId = `a-${Date.now()}`;
+          let streamedText = "";
+          let donePayload: {
+            reply?: string;
+            modelUsed?: string;
+            routingDecision?: CoreRoutingDecision;
+            reasoningTrace?: ObservableStepSummary[];
+            toolResults?: ToolExecutionResult[];
+            citations?: RankedSearchResult[];
+          } = {};
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: msgId,
+              role: "assistant",
+              modelLabel: "Sarisa Core Streaming...",
+              content: "",
+              toolResults: preToolResults,
+            },
+          ]);
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let currentEvent = "message";
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+            for (const rawLine of lines) {
+              const line = rawLine.trimEnd();
+              if (line.startsWith("event:")) {
+                currentEvent = line.slice(6).trim();
+              } else if (line.startsWith("data:")) {
+                const jsonStr = line.slice(5).trim();
+                if (!jsonStr) continue;
+                try {
+                  const evt = JSON.parse(jsonStr) as Record<string, unknown>;
+                  if (currentEvent === "meta") {
+                    setMessages((prev) =>
+                      prev.map((m) =>
+                        m.id === msgId
+                          ? {
+                              ...m,
+                              modelLabel: String(evt.modelUsed || m.modelLabel),
+                              routingDecision: (evt.routingDecision as CoreRoutingDecision) ?? m.routingDecision,
+                              toolResults: (evt.toolResults as ToolExecutionResult[]) ?? m.toolResults,
+                            }
+                          : m,
+                      ),
+                    );
+                  } else if (currentEvent === "token") {
+                    streamedText += String(evt.delta || "");
+                    setMessages((prev) =>
+                      prev.map((m) => (m.id === msgId ? { ...m, content: streamedText } : m)),
+                    );
+                  } else if (currentEvent === "done") {
+                    donePayload = evt as typeof donePayload;
+                  }
+                } catch {
+                  continue;
+                }
+              }
+            }
+          }
+
+          const finalText =
+            donePayload.reply ||
+            streamedText ||
+            synthesizeZeroWaitReply({ query: promptText, mode: activeMode, toolResults: preToolResults }).reply;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === msgId
+                ? {
+                    ...m,
+                    modelLabel: donePayload.modelUsed || m.modelLabel || "Sarisa Core",
+                    content: finalText,
+                    routingDecision: donePayload.routingDecision ?? m.routingDecision,
+                    reasoningTrace: donePayload.reasoningTrace ?? m.reasoningTrace,
+                    toolResults: donePayload.toolResults || m.toolResults || preToolResults,
+                    citations: donePayload.citations ?? m.citations,
+                  }
+                : m,
+            ),
+          );
+          if (autoSpeak) void speakReply(finalText);
+        } else {
+          const data = (await res.json()) as {
+            reply?: string;
+            modelUsed?: string;
+            routingDecision?: CoreRoutingDecision;
+            reasoningTrace?: ObservableStepSummary[];
+            toolResults?: ToolExecutionResult[];
+            citations?: RankedSearchResult[];
+          };
+
+          const finalText =
+            data.reply ||
+            synthesizeZeroWaitReply({ query: promptText, mode: activeMode, toolResults: preToolResults }).reply;
+          const botMsg: ChatMessage = {
+            id: `a-${Date.now()}`,
+            role: "assistant",
+            modelLabel: data.modelUsed || "Sarisa Core Deterministic",
+            content: finalText,
+            routingDecision: data.routingDecision,
+            reasoningTrace: data.reasoningTrace,
+            toolResults: data.toolResults || preToolResults,
+            citations: data.citations,
+          };
+          setMessages((prev) => [...prev, botMsg]);
+          if (autoSpeak) void speakReply(finalText);
+        }
       }
     } catch {
       const planned = selectToolsForPrompt(promptText, activeMode, scoped);

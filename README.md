@@ -48,15 +48,20 @@ uvicorn api.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 Set `SARISA_API_URL=http://127.0.0.1:8000` in `.env.local` so Next.js automatically bridges symbolic `SymPy` math, `SciPy` simulations, PostgreSQL/pgvector persistence, and `SarisaBench` runs to FastAPI.
 
-### 3. Verification Commands
+### 3. Verification, Backups & Health Endpoints
 ```bash
 npm run typecheck
 npm run lint
 npm test
-.venv/bin/pytest
-.venv/bin/ruff check sarisa api workers benchmarks tests/python
-.venv/bin/mypy sarisa api workers benchmarks
+.venv/bin/pytest tests/python
+.venv/bin/ruff check sarisa api workers benchmarks scripts tests/python
+.venv/bin/mypy sarisa api workers benchmarks scripts
+.venv/bin/python -m benchmarks.sarisabench.runner --output artifacts/sarisabench_latest.json
+.venv/bin/python scripts/backup_restore_db.py backup --output-dir artifacts/backups
 ```
+Runtime probes:
+- FastAPI Liveness & Readiness: `GET /health` & `GET /ready` & `GET /metrics`
+- Next.js SSR Health: `GET /api/health`
 
 ---
 

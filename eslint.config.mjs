@@ -12,6 +12,7 @@ const eslintConfig = [
   {
     ignores: [
       ".next/**",
+      ".open-next/**",
       ".amplify/**",
       ".venv/**",
       "sarisa/**",

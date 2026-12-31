@@ -23,11 +23,12 @@ function createVerifier(userPoolId: string, clientId: string) {
 }
 let verifier: ReturnType<typeof createVerifier> | undefined;
 export async function POST(req: NextRequest) {
+  const hosted = process.env.NEXT_PUBLIC_SARISA_ARCHIVES === "1";
   const {
-    SARISA_ACCOUNT_SYNC,
-    SARISA_ACCOUNT_ORIGIN: origin,
-    SARISA_COGNITO_POOL: pool,
-    SARISA_COGNITO_CLIENT: app,
+    SARISA_ACCOUNT_SYNC = hosted ? "1" : "0",
+    SARISA_ACCOUNT_ORIGIN: origin = "https://sarisagpt.amplify.app",
+    SARISA_COGNITO_POOL: pool = "ap-south-1_xZpSCD8AT",
+    SARISA_COGNITO_CLIENT: app = "6kqo4jn3guf86e1mv9goskqn4c",
     SARISA_PROJECT_TABLE: table,
   } = process.env;
   if (
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
     !origin?.startsWith("https://") ||
     !pool ||
     !app ||
-    !table
+    (!hosted && !table)
   )
     return respond({ error: "Account archives are off." }, 403);
   if (
@@ -74,7 +75,15 @@ export async function POST(req: NextRequest) {
       body.content = JSON.stringify(clean);
       body.name = clean.name;
     }
-    return respond(await archive(identity.sub, table, action, body));
+    if (hosted) {
+      const response = await fetch("https://r5msc3t2x1.execute-api.ap-south-1.amazonaws.com/projects", {
+        method:"POST", headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+        body: JSON.stringify(body), cache:"no-store"
+      });
+      if (!response.ok) throw Error("Archive unavailable");
+      return respond(await response.json());
+    }
+    return respond(await archive(identity.sub, table!, action, body));
   } catch {
     return respond(
       {

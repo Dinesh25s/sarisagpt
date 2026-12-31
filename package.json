@@ -13,7 +13,7 @@
     "test": "vitest run",
     "copy:pdfworker": "node scripts/copy-pdf-worker.mjs",
     "postinstall": "node scripts/copy-pdf-worker.mjs || true",
-    "amplify:package": "npx @aws-amplifygen3/adapter-nextjs && node scripts/split-amplify-routes.mjs"
+    "amplify:package": "bash scripts/prepare-web.sh && NEXT_PUBLIC_SARISA_ARCHIVES=1 npx @aws-amplifygen3/adapter-nextjs && node scripts/split-amplify-routes.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1200.0",

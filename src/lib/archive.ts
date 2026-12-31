@@ -4,7 +4,7 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
-  DeleteCommand,
+
 } from "@aws-sdk/lib-dynamodb";
 const client = DynamoDBDocumentClient.from(
   new DynamoDBClient({ region: "ap-south-1" }),
@@ -20,7 +20,7 @@ export async function archive(
   const session_id = "research:" + subject;
   const base = { TableName: table, ConsistentRead: true };
   const now = Math.floor(Date.now() / 1000);
-  const valid = (id?: string) => !!id && /^[a-f0-9-]{36}$/.test(id);
+  const valid = (id?: string) => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id);
   if (action === "list") {
     const result = await store.send(
       new QueryCommand({
@@ -42,7 +42,7 @@ export async function archive(
   if (!valid(body.id)) throw Error("Invalid ID");
   const Key = { session_id, timestamp: body.id };
   if (action === "delete") {
-    await store.send(new DeleteCommand({ TableName: table, Key }));
+    await store.send(new PutCommand({ TableName: table, Item:{...Key, expires:now-1}, ConditionExpression:"attribute_exists(session_id)" }));
     return { deleted: true };
   }
   if (action === "save") {
