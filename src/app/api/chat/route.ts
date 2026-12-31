@@ -54,8 +54,9 @@ function buildProviderCandidates(
   const userKey = body.apiKey?.trim();
   const candidates: ProviderCandidate[] = [];
 
-  if (reqProvider === "custom" || (reqProvider === "auto" && (body.customBaseUrl?.trim() || process.env.OPENAI_COMPAT_BASE_URL?.trim()))) {
-    const base = (body.customBaseUrl || process.env.OPENAI_COMPAT_BASE_URL || "").trim().replace(/\/$/, "");
+  // Only allow server-configured custom OpenAI-compat endpoint to prevent SSRF via untrusted body.customBaseUrl
+  if (!body.customBaseUrl && (reqProvider === "custom" || (reqProvider === "auto" && process.env.OPENAI_COMPAT_BASE_URL?.trim()))) {
+    const base = (process.env.OPENAI_COMPAT_BASE_URL || "").trim().replace(/\/$/, "");
     const key = userKey || process.env.OPENAI_COMPAT_API_KEY?.trim() || "ollama";
     if (base) {
       candidates.push({

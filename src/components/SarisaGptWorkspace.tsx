@@ -40,6 +40,7 @@ import {
   X,
 } from "lucide-react";
 import JarvisOrb from "./JarvisOrb";
+import LocalDictation from "./LocalDictation";
 import MarkdownMessage from "./MarkdownMessage";
 import TelemetryBay3D from "./TelemetryBay3D";
 import {
@@ -208,9 +209,10 @@ export default function SarisaGptWorkspace() {
   const [apiKey, setApiKey] = useState("");
   const [allowRestricted, setAllowRestricted] = useState(false);
 
-  const [webGpuReady, setWebGpuReady] = useState<{ supported: boolean; adapterName: string }>({
+  const [webGpuReady, setWebGpuReady] = useState<{ supported: boolean; adapterName: string; supportsF16?: boolean }>({
     supported: false,
     adapterName: "Checking WebGPU...",
+    supportsF16: false,
   });
   const [selectedWebGpuModel, setSelectedWebGpuModel] = useState(WEBGPU_MODELS[4].id);
   const [webGpuLoadedId, setWebGpuLoadedId] = useState<string | null>(null);
@@ -597,6 +599,12 @@ export default function SarisaGptWorkspace() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <a
+              href="/cloud.html"
+              className="sr-panel-strong inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] hover:border-cyan-500/40"
+            >
+              Cloud Saves &amp; Templates
+            </a>
             <a
               href="https://sarisarobotics.pages.dev"
               target="_blank"
@@ -1042,6 +1050,12 @@ export default function SarisaGptWorkspace() {
                         </button>
                       </div>
                       {kokoroStatus && <p className="text-[10px] text-[var(--text-muted)]">{kokoroStatus}</p>}
+                      <div className="border-t border-[var(--border-subtle)] pt-2">
+                        <LocalDictation
+                          disabled={isSending}
+                          onText={(spoken) => setInput((prev) => (prev ? `${prev} ${spoken}` : spoken))}
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -1049,7 +1063,11 @@ export default function SarisaGptWorkspace() {
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-display font-bold">Browser WebGPU Local Engine</span>
                       <span className="font-mono text-[10px] text-[var(--accent-cyan)]">
-                        {webGpuReady.supported ? "WebGPU OK" : "No WebGPU"}
+                        {webGpuReady.supported
+                          ? webGpuReady.supportsF16
+                            ? "WebGPU + f16 OK"
+                            : "WebGPU (No f16 · Use SmolLM2)"
+                          : "No WebGPU"}
                       </span>
                     </div>
                     <select
