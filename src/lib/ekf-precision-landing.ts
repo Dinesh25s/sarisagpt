@@ -120,7 +120,7 @@ function invertSmallMatrix(S: number[][]): number[][] {
   ];
 }
 
-export function runEkfPrecisionLandingTs(params?: EkfLandingParams): EkfLandingSimulationOutput {
+export function runEkfPrecisionLandingTs(params?: EkfLandingParams, matched = false): EkfLandingSimulationOutput {
   const cfg: Required<EkfLandingParams> = {
     dtS: params?.dtS ?? 0.05,
     durationS: params?.durationS ?? 16.0,
@@ -262,13 +262,17 @@ export function runEkfPrecisionLandingTs(params?: EkfLandingParams): EkfLandingS
     maxCovTrace = Math.max(maxCovTrace, traceP);
 
     // Complementary baseline
-    for (let i = 0; i < 3; i++) {
+    if (!matched || step > 0) for (let i = 0; i < 3; i++) {
       xComp[i] += xComp[i + 3] * dt + 0.5 * imuMeas[i] * dt * dt;
       xComp[i + 3] += imuMeas[i] * dt;
     }
     const obs = tagMeas ?? gpsMeas;
     const alpha = tagMeas ? 0.38 : 0.08;
-    for (let i = 0; i < 3; i++) xComp[i] = (1 - alpha) * xComp[i] + alpha * obs[i];
+    // The matched control receives barometer, tag and GPS fixes on the same steps as the EKF.
+    if (matched) xComp[2] += 0.08 * (baroAlt - xComp[2]);
+    if (!matched || tagMeas || (step > 0 && step % 4 === 0)) {
+      for (let i = 0; i < 3; i++) xComp[i] = (1 - alpha) * xComp[i] + alpha * obs[i];
+    }
 
     const rawPt = [gpsMeas[0], gpsMeas[1], baroAlt];
     const ekfPt = [xEkf[0], xEkf[1], xEkf[2]];
@@ -302,7 +306,7 @@ export function runEkfPrecisionLandingTs(params?: EkfLandingParams): EkfLandingS
   const impr = ((rawRmse - ekfRmse) / Math.max(1e-9, rawRmse)) * 100;
 
   const ros2NodePy = `#!/usr/bin/env python3
-"""SarisaGPT Generated ROS 2 Supervisory Precision Landing EKF Node (Actuation Locked)"""
+"""Sarisa Generated ROS 2 Supervisory Precision Landing EKF Node (Actuation Locked)"""
 import numpy as np
 import rclpy
 from rclpy.node import Node

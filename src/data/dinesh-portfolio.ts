@@ -47,7 +47,7 @@ export interface UasStackSummary {
 export const DINESH_PROFILE = {
   name: "Sarisa Sai Dinesh",
   brand: "SARISA Robotics",
-  assistantName: "SARISAGPT",
+  assistantName: "Sarisa",
   role: "Freelance UAV Autonomy Engineer & Robotics Software Architect",
   currentCompany: "Arka Aerospace (Robotics Software Engineer · Jun 2024 – Present · Hyderabad)",
   previousCompany: "Skye Air Mobility (UAS R&D Engineer · Mar 2023 – Jun 2024 · Gurugram)",
@@ -219,23 +219,23 @@ export const DINESH_PROJECTS: DineshProject[] = [
   },
   {
     id: "sarisagpt-project",
-    code: "AI-01 · SARISAGPT",
+    code: "AI-01 · Sarisa",
     category: "Working Project",
     organization: "SARISA Robotics · AI & Embodied Copilots",
     period: "Dec 2026 – Present",
     status: "Active Flagship AI Platform (AWS Amplify SSR + WebGPU)",
-    title: "SARISAGPT — Open-Source RoboGPT Copilot with Tool Calling, Jarvis Voice & OCR RAG",
+    title: "Sarisa — Open-Source Robotics Copilot with Tool Calling, Sarisa voice & OCR RAG",
     tagline: "Hybrid WebGPU + Open-Source Cloud LLM robotics copilot powered by SARISA & RoboAtlas",
     summary:
-      "Complete RoboGPT-style robotics engineering copilot built for AWS Amplify SSR and browser WebGPU: real-time robotics tool calling (UAV sizing, NED<->ENU transforms, URDF inertia, DDS QoS, ROS 2 codegen, freelance scoping), customizable Jarvis voice studio (Kokoro-82M neural TTS + Web Speech + DSP SFX), Tesseract/PDF.js OCR + hybrid vector/BM25 RAG, and full SARISA/RoboAtlas knowledge.",
+      "Robotics engineering copilot built for AWS Amplify SSR and browser WebGPU: real-time robotics tool calling (UAV sizing, NED<->ENU transforms, URDF inertia, DDS QoS, ROS 2 codegen, freelance scoping), customizable Sarisa voice studio (Kokoro-82M neural TTS + Web Speech + DSP SFX), Tesseract/PDF.js OCR + hybrid vector/BM25 RAG, and full SARISA/RoboAtlas knowledge.",
     architecture: [
       "Next.js 15.5.31 SSR + AWS Amplify Gen 3 / Hosting (sub-60MB SSR footprint)",
       "Multi-Tier Open-Source AI: WebLLM WebGPU (Qwen3/DeepSeek-R1/Llama-3.2) + HF/OpenRouter/Groq/Ollama SSR + Instant Tool Router",
       "Client-private Tesseract.js + PDF.js OCR -> Transformers.js vector + BM25 Hybrid RAG in IndexedDB",
-      "Kokoro-82M neural TTS + Web Audio DSP Jarvis Voice Studio + 3D Three.js Telemetry Bay",
+      "Kokoro-82M neural TTS + Web Audio DSP Sarisa voice Studio + 3D Three.js Telemetry Bay",
     ],
     stack: ["Next.js 15.5", "AWS Amplify", "WebLLM WebGPU", "Transformers.js", "Kokoro-82M", "Tesseract.js", "PDF.js", "Three.js"],
-    outcomes: "Unifies Dinesh's field robotics expertise, 191+ RoboAtlas stacks, real-time calculators, OCR RAG, and Jarvis voice.",
+    outcomes: "Unifies Dinesh's field robotics expertise, 191+ RoboAtlas stacks, real-time calculators, OCR RAG, and Sarisa voice.",
     link: "https://github.com/Dinesh25s/sarisagpt",
   },
 ];

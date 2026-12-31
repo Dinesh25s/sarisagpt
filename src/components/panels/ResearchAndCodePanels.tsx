@@ -36,7 +36,7 @@ export function HomePanel({
               SARISA ROBOTICS · AUTONOMOUS RESEARCH LABORATORY
             </div>
             <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
-              SarisaGPT — Robotics, Physics, Coding & Scientific Verification Platform
+              Sarisa — Robotics, Physics, Coding & Scientific Verification Platform
             </h1>
             <p className="text-sm leading-relaxed text-[var(--text-muted)]">
               Engineered for aerial autonomy, ROS 2 systems, manipulator kinematics, mathematical verification, and low-cost open-weight model orchestration (Qwen4-35B-A3B, DeepSeek V4.1 Flash 1214, Gemma 4 26B-A4B &amp; optional restricted Kimi K3.1 Pro).
@@ -157,6 +157,7 @@ export function DeepResearchPanel() {
   const runSearch = async () => {
     setLoading(true);
     setError("");
+    setPapers([]);setEquations([]);setBibtex("");setWarnings([]);
     try {
       const res = await fetch("/api/research", {
         method: "POST",
@@ -270,7 +271,7 @@ export function DeepResearchPanel() {
 
       <div className="space-y-3">
         {papers.map((p, idx) => {
-          const status = p.epistemicStatus || p.epistemic_status || "preprint";
+          const status = p.epistemicStatus || p.epistemic_status || "unknown";
           const cites = p.citationCount ?? p.citation_count;
           return (
             <div key={`${p.source}-${idx}`} className="sr-panel rounded-xl p-4">
@@ -284,7 +285,7 @@ export function DeepResearchPanel() {
                         : "bg-sky-500/15 text-sky-300"
                     }`}
                   >
-                    {status === "peer_reviewed" ? "Peer-Reviewed" : "Preprint / Index"}
+                    {status === "peer_reviewed" ? "Peer-Reviewed" : status === "preprint" ? "Preprint" : "Review unknown"}
                   </span>
                   <span className="rounded-md bg-slate-500/15 px-2 py-0.5 text-[var(--text-muted)]">
                     {p.source} {p.year ? `· ${p.year}` : ""}

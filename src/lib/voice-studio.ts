@@ -13,7 +13,7 @@ export interface JarvisVoiceProfile {
 export const JARVIS_VOICE_PRESETS: JarvisVoiceProfile[] = [
   {
     id: "jarvis-butler",
-    label: "J.A.R.V.I.S. Tactician (British)",
+    label: "Measured · British English",
     kokoroVoice: "bm_george",
     pitch: 0.94,
     rate: 1.04,
@@ -22,7 +22,7 @@ export const JARVIS_VOICE_PRESETS: JarvisVoiceProfile[] = [
   },
   {
     id: "friday-ops",
-    label: "F.R.I.D.A.Y. Flight Ops",
+    label: "Clear · British English",
     kokoroVoice: "bf_emma",
     pitch: 1.04,
     rate: 1.06,
@@ -31,7 +31,7 @@ export const JARVIS_VOICE_PRESETS: JarvisVoiceProfile[] = [
   },
   {
     id: "tars-engineer",
-    label: "T.A.R.S. Field Engineer",
+    label: "Low · British English",
     kokoroVoice: "bm_daniel",
     pitch: 0.86,
     rate: 1.0,
@@ -40,7 +40,7 @@ export const JARVIS_VOICE_PRESETS: JarvisVoiceProfile[] = [
   },
   {
     id: "aero-commander",
-    label: "A.E.R.O. Defense C2",
+    label: "Direct · US English",
     kokoroVoice: "am_onyx",
     pitch: 0.92,
     rate: 1.05,
@@ -49,7 +49,7 @@ export const JARVIS_VOICE_PRESETS: JarvisVoiceProfile[] = [
   },
   {
     id: "nova-studio",
-    label: "N.O.V.A. Research Brief",
+    label: "Warm · US English",
     kokoroVoice: "af_nova",
     pitch: 1.02,
     rate: 1.02,
@@ -123,7 +123,9 @@ export function playJarvisHudCue(cue: "boot" | "listen" | "tool" | "complete" | 
   }
 }
 
+let speechGeneration=0;
 export function stopSpeaking() {
+  speechGeneration++;
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
@@ -185,11 +187,13 @@ export async function speakWithJarvisVoice(params: {
   onStatus?: (msg: string) => void;
 }) {
   stopSpeaking();
+  const generation=speechGeneration;
   const clean = sanitizeTextForSpeech(params.text);
   if (!clean) return;
 
   if (params.useKokoroNeural) {
     const tts = await preloadKokoroNeuralTts(params.onStatus);
+    if(generation!==speechGeneration)return;
     const audio = ensureAudioCtx();
     if (tts && audio) {
       try {
@@ -198,6 +202,7 @@ export async function speakWithJarvisVoice(params: {
           voice: params.profile.kokoroVoice,
           speed: params.profile.rate,
         });
+        if(generation!==speechGeneration)return;
         const buffer = audio.ctx.createBuffer(1, out.audio.length, out.sampling_rate || 24000);
         buffer.getChannelData(0).set(out.audio);
         const src = audio.ctx.createBufferSource();
@@ -222,6 +227,7 @@ export async function speakWithJarvisVoice(params: {
 
         activeSource = src;
         src.onended = () => {
+          if(generation!==speechGeneration)return;
           activeSource = null;
           params.onEnd?.();
         };
@@ -234,6 +240,7 @@ export async function speakWithJarvisVoice(params: {
     }
   }
 
+  if(generation!==speechGeneration)return;
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     const utter = new SpeechSynthesisUtterance(clean);
     const voices = window.speechSynthesis.getVoices();

@@ -20,6 +20,7 @@ const eslintConfig = [
       "benchmarks/**",
       "infrastructure/**",
       "public/workers/**",
+      "public/device/**",
       "next-env.d.ts",
     ],
   },

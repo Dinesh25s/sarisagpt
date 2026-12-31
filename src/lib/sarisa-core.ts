@@ -18,6 +18,7 @@ export type CoreRoutingMode =
   | "local_private";
 
 export type EpistemicStatus =
+  | "unknown"
   | "peer_reviewed"
   | "preprint"
   | "deterministic_computation"

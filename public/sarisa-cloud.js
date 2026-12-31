@@ -1,11 +1,12 @@
 (()=>{
 const {Client,Endpoint,project}={"project": "SarisaGPT", "Client": "6kqo4jn3guf86e1mv9goskqn4c", "Endpoint": "https://r5msc3t2x1.execute-api.ap-south-1.amazonaws.com"};
 const $=id=>document.getElementById(id),page=$('page'),status=$('status'),logout=$('logout'),intro=$('intro'),key=project+'-cloud';
-let token=sessionStorage.getItem(key),email='',mode='login',busy=false;
+sessionStorage.removeItem(key);
+let token=null,email='',mode='login',busy=false;
 function el(tag,text,parent=page){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
 function button(parent,label,fn){const b=el('button',label,parent);b.type='button';b.onclick=()=>run(fn);return b}
 async function run(fn){if(busy)return;busy=true;status.textContent='Working…';try{const result=await fn();status.textContent=typeof result==='string'?result:''}catch(e){status.textContent=e.message||'Request failed'}finally{busy=false}}
-function signout(){sessionStorage.removeItem(key);token=null;location.replace('/cloud.html')}
+async function signout(){await fetch("/api/projects",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"})}).catch(()=>{});sessionStorage.removeItem(key);token=null;location.replace('/cloud.html')}
 logout.onclick=signout
 async function auth(action,params){
 const r=await fetch('https://cognito-idp.ap-south-1.amazonaws.com/',{method:'POST',headers:{'Content-Type':'application/x-amz-json-1.1','X-Amz-Target':'AWSCognitoIdentityProviderService.'+action},body:JSON.stringify({ClientId:Client,...params})})
@@ -39,7 +40,11 @@ if(m==='forgot'){await auth('ForgotPassword',user);login('reset');return 'Check 
 if(m==='reset'){await auth('ConfirmForgotPassword',{...user,ConfirmationCode:x.code.trim(),Password:x.pw});login();return 'Password changed.'}
 const d=await auth('InitiateAuth',{AuthFlow:'USER_PASSWORD_AUTH',AuthParameters:{USERNAME:email,PASSWORD:x.pw}})
 token=d.AuthenticationResult?.AccessToken;if(!token)throw Error('Sign-in requires another step.')
-sessionStorage.setItem(key,token);return home()})
+
+if(location.hash==="#projects"){
+const r=await fetch("/api/projects",{method:"POST",headers:{"Content-Type":"application/json",authorization:"Bearer "+token},body:JSON.stringify({action:"session"})});
+if(!r.ok)throw Error("Account sync unavailable. Your device projects are unchanged.");token=null;location.replace("/#projects");return}
+return home()})
 if(m==='login'){button(row,'Create account',()=>login('signup'));button(row,'Verify email',()=>login('confirm'));button(row,'Forgot password',()=>login('forgot'))}
 else button(row,'Back to sign in',()=>login())
 if(m==='confirm')button(row,'Resend code',async()=>{await auth('ResendConfirmationCode',{Username:row.closest('form').elements.email.value.trim()});return 'Code sent.'})}
@@ -70,5 +75,5 @@ for(const t of await api('/templates')){const a=el('article','');el('strong',t.n
 el('h2','Saved turns');let after=''
 async function more(){const r=await api('/history?session_id=saved'+after);for(const t of r.items){const a=el('article','');el('strong',t.prompt,a);el('pre',t.answer,a)}if(!r.items.length)el('p','No saved turns yet.');if(r.next){after='&after='+encodeURIComponent(r.next.timestamp);const b=button(page,'Earlier turns',async()=>{await more();b.remove()})}}await more()
 }}
-if(token)run(home);else login()
+if(["127.0.0.1","localhost"].includes(location.hostname)){intro.textContent="Local review build. Live AWS sign-in is disabled.";el("a","Return to projects").href="/#projects"}else login()
 })()

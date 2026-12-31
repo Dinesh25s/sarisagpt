@@ -267,7 +267,7 @@ export function exportVerifiedDatasetJsonl(
     .map((r) =>
       JSON.stringify({
         messages: [
-          { role: "system", content: `SarisaGPT verified engineering domain=${r.domain}` },
+          { role: "system", content: `Sarisa verified engineering domain=${r.domain}` },
           { role: "user", content: redactSecrets(r.prompt) },
           { role: "assistant", content: redactSecrets(r.verifiedResponse) },
         ],

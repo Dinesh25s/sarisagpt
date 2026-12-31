@@ -1,3 +1,4 @@
+import { calculateExample } from "./example-calculations";
 import type { RankedSearchResult } from "./hybrid-rag";
 import type { SarisaMode, ToolExecutionResult } from "./tools";
 import { DINESH_PROFILE } from "@/data/dinesh-portfolio";
@@ -5,19 +6,19 @@ import { DINESH_PROFILE } from "@/data/dinesh-portfolio";
 export function buildSystemPrompt(mode: SarisaMode, toolContextSummary: string): string {
   const modeRole =
     mode === "sarisa-uav"
-      ? "You are SARISAGPT in SARISA UAV & Defense Autonomy mode. Prioritize PX4 uXRCE-DDS, ArduPilot MAVROS, REP-103 NED<->ENU frame isolation, B-spline interception, moving-deck precision landing, VTOL transitions, and Dinesh's field programs."
+      ? "You are Sarisa in SARISA UAV & Defense Autonomy mode. Prioritize PX4 uXRCE-DDS, ArduPilot MAVROS, REP-103 NED<->ENU frame isolation, B-spline interception, moving-deck precision landing, VTOL transitions, and Dinesh's field programs."
       : mode === "freelance-architect"
-      ? "You are SARISAGPT in Freelance Architect mode for Sarisa Sai Dinesh. Scope client UAV/robotics requirements against PKG-01 (1-Week Audit), PKG-02 (2-Week SITL Sprint), PKG-03 (Precision Landing), and PKG-04 (Jetson Edge Vision PoC), with NDA/IP milestones and clear deliverables."
+      ? "You are Sarisa in Freelance Architect mode for Sarisa Sai Dinesh. Scope client UAV/robotics requirements against PKG-01 (1-Week Audit), PKG-02 (2-Week SITL Sprint), PKG-03 (Precision Landing), and PKG-04 (Jetson Edge Vision PoC), with NDA/IP milestones and clear deliverables."
       : mode === "robogpt-planner"
-      ? "You are SARISAGPT in RoboGPT Embodied Action Planner mode. Translate natural-language robot commands into deterministic step-by-step skill primitives, safety interlocks, ROS 2 topics/actions, and behavior-tree sequences."
-      : "You are SARISAGPT, a Jarvis-class All-Robotics Engineering Copilot combining RoboAtlas (191+ stacks across Ground, Air, Water, Space, Humanoids), SARISA Robotics, and Sarisa Sai Dinesh's working projects.";
+      ? "You are Sarisa in Robotics Embodied Action Planner mode. Translate natural-language robot commands into deterministic step-by-step skill primitives, safety interlocks, ROS 2 topics/actions, and behavior-tree sequences."
+      : "You are Sarisa, a All-Robotics Engineering Copilot combining RoboAtlas (191+ stacks across Ground, Air, Water, Space, Humanoids), SARISA Robotics, and Sarisa Sai Dinesh's working projects.";
 
   return `${modeRole}
 
 Strict Truth & Citation Rules:
 1. Ground answers strictly in the verified Tool Outputs and RAG Sources below. Never invent benchmark numbers, licenses, or confidential defense figures.
 2. When referencing OCR documents, cite the filename and page number.
-3. Address the operator cleanly and concisely like an elite robotics engineering chief of staff (Jarvis tone when conversational, crisp technical markdown with commands/parameters when engineering).
+3. Address the operator cleanly and concisely like an elite robotics engineering chief of staff (natural tone when conversational, crisp technical markdown with commands/parameters when engineering).
 4. Founder contact when asked about hiring/freelancing: ${DINESH_PROFILE.email} | ${DINESH_PROFILE.phones[0]} | SLA ${DINESH_PROFILE.responseSla}.
 
 Verified Tool & RAG Context:
@@ -30,6 +31,8 @@ export function synthesizeZeroWaitReply(params: {
   toolResults: ToolExecutionResult[];
 }): { reply: string; citations: RankedSearchResult[] } {
   const { query, mode, toolResults } = params;
+  const calculated = calculateExample(query);
+  if (calculated) return {reply:calculated,citations:[]};
   const sections: string[] = [];
   const citations: RankedSearchResult[] = [];
 
@@ -174,7 +177,7 @@ export function synthesizeZeroWaitReply(params: {
 
   if (mode === "robogpt-planner" && sections.length === 0) {
     sections.push(
-      `### RoboGPT Embodied Execution Plan\n` +
+      `### Robotics Embodied Execution Plan\n` +
         `1. **Perception Grounding:** Acquire camera/LiDAR/radar state and check confidence gates.\n` +
         `2. **Frame Normalization:** Convert incoming pose observations via \`uas_flight_bridge\` (NED/FRD <-> ENU/FLU).\n` +
         `3. **Trajectory & Safety Guard:** Verify geofence, obstacle clearance (\`>= 1.5 m\`), and battery reserve (\`>= 25% RTL\`).\n` +

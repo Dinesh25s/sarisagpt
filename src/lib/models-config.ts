@@ -262,5 +262,5 @@ export const AMPLIFY_ARCHITECTURE_LIMITS = {
   maxPackageSizeMb: 512,
   maxRequestSizeMb: 6,
   summary:
-    "AWS Amplify Hosting caps SSR Lambdas at 512 MB bundle, 2,048 MB RAM, and 60s timeout. SarisaGPT pairs zero-bloat Next.js SSR bridges & deterministic TypeScript solvers with optional FastAPI scientific compute (SARISA_API_URL) and zero-cost browser WebGPU execution.",
+    "AWS Amplify Hosting caps SSR Lambdas at 512 MB bundle, 2,048 MB RAM, and 60s timeout. Sarisa pairs zero-bloat Next.js SSR bridges & deterministic TypeScript solvers with optional FastAPI scientific compute (SARISA_API_URL) and zero-cost browser WebGPU execution.",
 };

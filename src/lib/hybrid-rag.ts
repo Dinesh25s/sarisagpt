@@ -42,7 +42,7 @@ const STOP_WORDS = new Set([
 export function tokenize(input: string): string[] {
   return input
     .toLowerCase()
-    .replace(/[^a-z0-9_+.-]+/g, " ")
+    .normalize("NFC").replace(/[^\p{L}\p{N}\p{M}_+.-]+/gu, " ")
     .split(/\s+/)
     .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
 }

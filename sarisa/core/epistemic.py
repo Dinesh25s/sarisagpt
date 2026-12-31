@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 
 class EpistemicStatus(StrEnum):
+    UNKNOWN = "unknown"
     PEER_REVIEWED = "peer_reviewed"
     PREPRINT = "preprint"
     DETERMINISTIC_COMPUTATION = "deterministic_computation"

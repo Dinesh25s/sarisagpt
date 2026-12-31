@@ -23,7 +23,7 @@ class PaperCandidate(BaseModel):
     url: str = ""
     abstract: str = ""
     citation_count: int | None = None
-    epistemic_status: EpistemicStatus = EpistemicStatus.PREPRINT
+    epistemic_status: EpistemicStatus = EpistemicStatus.UNKNOWN
     bibtex: str = ""
 
 
@@ -48,7 +48,7 @@ def reconstruct_openalex_abstract(inverted_index: dict[str, list[int]] | None) -
 
 def format_bibtex(paper: PaperCandidate) -> str:
     first_author = re.sub(r"[^a-zA-Z0-9]", "", paper.authors[0].split()[-1]) if paper.authors else "Author"
-    year_str = str(paper.year or "2026")
+    year_str = str(paper.year or "nd")
     slug = re.sub(r"[^a-zA-Z0-9]", "", paper.title[:18]).lower() or "paper"
     cite_key = f"{first_author.lower()}{year_str}{slug}"
     authors_str = " and ".join(paper.authors) if paper.authors else "Unknown"
@@ -57,7 +57,7 @@ def format_bibtex(paper: PaperCandidate) -> str:
         f"@{entry_type}{{{cite_key},",
         f"  title = {{{paper.title}}},",
         f"  author = {{{authors_str}}},",
-        f"  year = {{{year_str}}},",
+        *([f"  year = {{{year_str}}},"] if paper.year is not None else []),
     ]
     if paper.venue:
         lines.append(f"  journal = {{{paper.venue}}},")
@@ -142,7 +142,6 @@ class ResearchEngine:
             landing = (w.get("primary_location") or {}).get("landing_page_url") or w.get("id") or ""
             doi_raw = w.get("doi")
             doi = doi_raw.replace("https://doi.org/", "") if isinstance(doi_raw, str) else None
-            is_journal = w.get("type") == "article" and bool(src_name) and "arxiv" not in src_name.lower()
             p = PaperCandidate(
                 external_id=str(w.get("id") or title),
                 source="openalex",
@@ -154,7 +153,7 @@ class ResearchEngine:
                 url=landing,
                 abstract=reconstruct_openalex_abstract(w.get("abstract_inverted_index")),
                 citation_count=w.get("cited_by_count"),
-                epistemic_status=EpistemicStatus.PEER_REVIEWED if is_journal else EpistemicStatus.PREPRINT,
+                epistemic_status=EpistemicStatus.UNKNOWN,
             )
             p.bibtex = format_bibtex(p)
             papers.append(p)
@@ -191,7 +190,7 @@ class ResearchEngine:
                 doi=doi,
                 url=it.get("URL") or (f"https://doi.org/{doi}" if doi else ""),
                 citation_count=it.get("is-referenced-by-count"),
-                epistemic_status=EpistemicStatus.PEER_REVIEWED if venue_list else EpistemicStatus.PREPRINT,
+                epistemic_status=EpistemicStatus.UNKNOWN,
             )
             p.bibtex = format_bibtex(p)
             papers.append(p)
@@ -215,7 +214,6 @@ class ResearchEngine:
             ext = it.get("externalIds") or {}
             doi = ext.get("DOI")
             venue = (it.get("venue") or "").strip() or "Semantic Scholar"
-            is_pr = bool(venue and venue.lower() not in {"arxiv", "semantic scholar"})
             p = PaperCandidate(
                 external_id=str(it.get("paperId") or title),
                 source="semantic_scholar",
@@ -227,7 +225,7 @@ class ResearchEngine:
                 url=it.get("url") or (f"https://doi.org/{doi}" if doi else ""),
                 abstract=(it.get("abstract") or "").strip(),
                 citation_count=it.get("citationCount"),
-                epistemic_status=EpistemicStatus.PEER_REVIEWED if is_pr else EpistemicStatus.PREPRINT,
+                epistemic_status=EpistemicStatus.UNKNOWN,
             )
             p.bibtex = format_bibtex(p)
             papers.append(p)
@@ -239,6 +237,7 @@ class ResearchEngine:
         limit_per_source: int = 5,
         sources: list[str] | None = None,
     ) -> ResearchReport:
+        limit_per_source = max(1, min(10, limit_per_source))
         selected = sources or ["arxiv", "openalex", "crossref", "semantic_scholar"]
         warnings: list[str] = []
         raw_papers: list[PaperCandidate] = []
@@ -273,7 +272,7 @@ class ResearchEngine:
         deduped: list[PaperCandidate] = []
         seen_keys: set[str] = set()
         for p in raw_papers:
-            key = (p.doi or re.sub(r"[^a-z0-9]", "", p.title.lower())).strip()
+            key = re.sub(r"^https?://(dx\.)?doi\.org/", "", p.doi.strip().lower()) if p.doi else f"{p.source}:{p.external_id}"
             if not key or key in seen_keys:
                 continue
             seen_keys.add(key)

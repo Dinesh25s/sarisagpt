@@ -1,7 +1,7 @@
 "use client";
 
 import { chunkDocumentText, type OcrDocumentChunk } from "./hybrid-rag";
-import { getBrowserEmbedder, saveOcrDocument, type StoredOcrDocument } from "./indexeddb-rag";
+import { getBrowserEmbedder, type StoredOcrDocument } from "./indexeddb-rag";
 
 export interface OcrProgressUpdate {
   stage: string;
@@ -9,9 +9,33 @@ export interface OcrProgressUpdate {
 }
 
 const TEXT_EXTENSIONS = new Set([
-  "txt", "md", "markdown", "json", "yaml", "yml", "xml", "urdf", "xacro",
-  "sdf", "params", "param", "log", "csv", "py", "cpp", "cc", "hpp", "h",
-  "c", "ts", "tsx", "js", "mjs", "sh", "dockerfile", "launch",
+  "txt",
+  "md",
+  "markdown",
+  "json",
+  "yaml",
+  "yml",
+  "xml",
+  "urdf",
+  "xacro",
+  "sdf",
+  "params",
+  "param",
+  "log",
+  "csv",
+  "py",
+  "cpp",
+  "cc",
+  "hpp",
+  "h",
+  "c",
+  "ts",
+  "tsx",
+  "js",
+  "mjs",
+  "sh",
+  "dockerfile",
+  "launch",
 ]);
 
 function enhanceCanvasForOcr(canvas: HTMLCanvasElement) {
@@ -21,7 +45,8 @@ function enhanceCanvasForOcr(canvas: HTMLCanvasElement) {
   const data = imgData.data;
   for (let i = 0; i < data.length; i += 4) {
     const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-    const boosted = gray > 140 ? Math.min(255, gray * 1.12) : Math.max(0, gray * 0.85);
+    const boosted =
+      gray > 140 ? Math.min(255, gray * 1.12) : Math.max(0, gray * 0.85);
     data[i] = boosted;
     data[i + 1] = boosted;
     data[i + 2] = boosted;
@@ -30,11 +55,17 @@ function enhanceCanvasForOcr(canvas: HTMLCanvasElement) {
 }
 
 async function runTesseractOnSource(
+  languages: string,
   source: HTMLCanvasElement | Blob | string,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
 ): Promise<{ text: string; confidence: number }> {
   const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("eng", 1, {
+  const base = location.origin + "/device/ocr";
+  const worker = await createWorker(languages, 1, {
+    workerPath: base + "/worker.min.js",
+    corePath: base,
+    langPath: base,
+    gzip: false,
     logger: (m: { status?: string; progress?: number }) => {
       if (m.status === "recognizing text" && typeof m.progress === "number") {
         onProgress?.(Math.round(m.progress * 100));
@@ -43,7 +74,10 @@ async function runTesseractOnSource(
   });
   try {
     const { data } = await worker.recognize(source);
-    return { text: data.text || "", confidence: Math.round(data.confidence || 0) };
+    return {
+      text: data.text || "",
+      confidence: Math.round(data.confidence || 0),
+    };
   } finally {
     await worker.terminate();
   }
@@ -51,8 +85,14 @@ async function runTesseractOnSource(
 
 export async function ingestFileWithOcr(params: {
   file: File;
+  languages?: string;
   enableVectors?: boolean;
-  cloudVlmConfig?: { enabled: boolean; provider?: string; apiKey?: string; model?: string };
+  cloudVlmConfig?: {
+    enabled: boolean;
+    provider?: string;
+    apiKey?: string;
+    model?: string;
+  };
   onProgress?: (update: OcrProgressUpdate) => void;
 }): Promise<{ doc: StoredOcrDocument; chunks: OcrDocumentChunk[] }> {
   const { file, enableVectors, cloudVlmConfig, onProgress } = params;
@@ -68,7 +108,7 @@ export async function ingestFileWithOcr(params: {
 
     const buf = await file.arrayBuffer();
     const pdf = await pdfjs.getDocument({ data: buf }).promise;
-    const totalPages = Math.min(pdf.numPages, 25); // cap interactive browser OCR at 25 pages
+    const totalPages = pdf.numPages;
     let usedOcr = false;
 
     for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
@@ -76,36 +116,52 @@ export async function ingestFileWithOcr(params: {
         stage: `Inspecting PDF page ${pageNum}/${totalPages}...`,
         progressPct: 10 + Math.round((pageNum / totalPages) * 60),
       });
-      const page = await pdf.getPage(pageNum);
-      const textContent = await page.getTextContent();
-      const extracted = textContent.items
-        .map((item) => ("str" in item ? String(item.str) : ""))
-        .join(" ")
-        .trim();
+      try {
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        const extracted = textContent.items
+          .map((item) => ("str" in item ? String(item.str) : ""))
+          .join(" ")
+          .trim();
 
-      if (extracted.length >= 50) {
-        pages.push({ page: pageNum, text: extracted, confidence: 99 });
-      } else {
-        usedOcr = true;
-        onProgress?.({
-          stage: `Scanned PDF page ${pageNum}/${totalPages} — running Tesseract OCR...`,
-          progressPct: 15 + Math.round((pageNum / totalPages) * 60),
-        });
-        const viewport = page.getViewport({ scale: 2.0 });
-        const canvas = document.createElement("canvas");
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-          enhanceCanvasForOcr(canvas);
-          const res = await runTesseractOnSource(canvas);
-          pages.push({ page: pageNum, text: res.text, confidence: res.confidence });
+        if (extracted.trim().length > 0) {
+          pages.push({ page: pageNum, text: extracted, confidence: 99 });
+        } else {
+          usedOcr = true;
+          onProgress?.({
+            stage: `Scanned PDF page ${pageNum}/${totalPages} — running Tesseract OCR...`,
+            progressPct: 15 + Math.round((pageNum / totalPages) * 60),
+          });
+          const viewport = page.getViewport({ scale: 2.0 });
+          const canvas = document.createElement("canvas");
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+            enhanceCanvasForOcr(canvas);
+            const res = await runTesseractOnSource(
+              params.languages ?? "eng",
+              canvas,
+            );
+            pages.push({
+              page: pageNum,
+              text: res.text,
+              confidence: res.confidence,
+            });
+          }
         }
+        if (pages.at(-1)?.page !== pageNum)
+          pages.push({ page: pageNum, text: "", confidence: 0 });
+      } catch {
+        pages.push({ page: pageNum, text: "", confidence: 0 });
       }
     }
     ocrEngine = usedOcr ? "PDF.js + Tesseract.js OCR" : "PDF.js Native Text";
-  } else if (file.type.startsWith("image/") || /^(png|jpe?g|webp|bmp|gif|tiff?)$/i.test(ext)) {
+  } else if (
+    file.type.startsWith("image/") ||
+    /^(png|jpe?g|webp|bmp|gif|tiff?)$/i.test(ext)
+  ) {
     onProgress?.({ stage: "Preprocessing image for OCR...", progressPct: 15 });
     const imgUrl = URL.createObjectURL(file);
     let dataUrlForCloud = "";
@@ -117,7 +173,10 @@ export async function ingestFileWithOcr(params: {
         el.src = imgUrl;
       });
       const canvas = document.createElement("canvas");
-      const scale = Math.min(2, Math.max(1, 1600 / Math.max(img.width, img.height)));
+      const scale = Math.min(
+        2,
+        Math.max(1, 1600 / Math.max(img.width, img.height)),
+      );
       canvas.width = Math.round(img.width * scale);
       canvas.height = Math.round(img.height * scale);
       const ctx = canvas.getContext("2d");
@@ -128,7 +187,10 @@ export async function ingestFileWithOcr(params: {
       }
 
       if (cloudVlmConfig?.enabled) {
-        onProgress?.({ stage: "Running Cloud Open-Source Vision OCR (Qwen-VL)...", progressPct: 45 });
+        onProgress?.({
+          stage: "Running Cloud Open-Source Vision OCR (Qwen-VL)...",
+          progressPct: 45,
+        });
         const resp = await fetch("/api/ocr", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -150,10 +212,20 @@ export async function ingestFileWithOcr(params: {
       }
 
       if (pages.length === 0) {
-        onProgress?.({ stage: "Running Tesseract.js local OCR...", progressPct: 35 });
-        const res = await runTesseractOnSource(canvas, (pct) => {
-          onProgress?.({ stage: `Tesseract OCR: ${pct}%`, progressPct: 35 + Math.round(pct * 0.45) });
+        onProgress?.({
+          stage: "Running Tesseract.js local OCR...",
+          progressPct: 35,
         });
+        const res = await runTesseractOnSource(
+          params.languages ?? "eng",
+          canvas,
+          (pct) => {
+            onProgress?.({
+              stage: `Tesseract OCR: ${pct}%`,
+              progressPct: 35 + Math.round(pct * 0.45),
+            });
+          },
+        );
         pages.push({ page: 1, text: res.text, confidence: res.confidence });
         ocrEngine = "Tesseract.js (Local Private OCR)";
       }
@@ -166,18 +238,34 @@ export async function ingestFileWithOcr(params: {
     pages.push({ page: 1, text: rawText, confidence: 100 });
     ocrEngine = "Code / Robotics Config Parser";
   } else {
-    throw new Error(`Unsupported file format (${file.name}). Upload PDF, PNG/JPG/WEBP image, URDF, YAML, .params, log, or code.`);
+    throw new Error(
+      `Unsupported file format (${file.name}). Upload PDF, PNG/JPG/WEBP image, URDF, YAML, .params, log, or code.`,
+    );
   }
 
-  onProgress?.({ stage: "Chunking document for Hybrid RAG...", progressPct: 82 });
-  const chunks = chunkDocumentText({ docId, filename: file.name, pages });
+  onProgress?.({
+    stage: "Chunking document for Hybrid RAG...",
+    progressPct: 82,
+  });
+  const bytes = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  const sha256 = Array.from(new Uint8Array(bytes), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+  const chunks = chunkDocumentText({ docId, filename: file.name, pages }).map(
+    (c) => ({ ...c, sha256 }),
+  );
+  const missing = pages.filter((p) => !p.text.trim()).map((p) => p.page);
+  if (missing.length) ocrEngine += " · No text on pages " + missing.join(", ");
 
   let hasVectors = false;
   if (enableVectors && chunks.length > 0) {
-    onProgress?.({ stage: "Computing dense BGE embeddings in browser...", progressPct: 88 });
+    onProgress?.({
+      stage: "Computing dense BGE embeddings in browser...",
+      progressPct: 88,
+    });
     const embedder = await getBrowserEmbedder();
     if (embedder) {
-      for (let i = 0; i < Math.min(chunks.length, 30); i++) {
+      for (let i = 0; i < chunks.length; i++) {
         chunks[i].embedding = await embedder(chunks[i].text);
       }
       hasVectors = true;
@@ -186,7 +274,9 @@ export async function ingestFileWithOcr(params: {
 
   const totalChars = pages.reduce((acc, p) => acc + p.text.trim().length, 0);
   const avgConfidence = pages.length
-    ? Math.round(pages.reduce((acc, p) => acc + (p.confidence ?? 90), 0) / pages.length)
+    ? Math.round(
+        pages.reduce((acc, p) => acc + (p.confidence ?? 90), 0) / pages.length,
+      )
     : 0;
 
   const doc: StoredOcrDocument = {
@@ -201,8 +291,14 @@ export async function ingestFileWithOcr(params: {
     createdAt: new Date().toISOString(),
   };
 
-  onProgress?.({ stage: "Persisting RAG index in IndexedDB...", progressPct: 96 });
-  await saveOcrDocument(doc, chunks);
+  onProgress?.({
+    stage: "Persisting RAG index in IndexedDB...",
+    progressPct: 96,
+  });
+  if (!chunks.length)
+    throw Error(
+      "No searchable text was extracted. Check the source or OCR language.",
+    );
   onProgress?.({ stage: "Indexed & ready for RAG queries", progressPct: 100 });
 
   return { doc, chunks };

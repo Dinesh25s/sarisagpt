@@ -27,3 +27,4 @@ htmlcov/
 workspace_sandbox/
 artifacts/
 
+/public/device/

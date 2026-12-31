@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   return NextResponse.json({
     ok: true,
-    service: "SARISAGPT",
+    service: "Sarisa",
     runtime: "Next.js 15.5 SSR (AWS Amplify Compatible)",
     limits: AMPLIFY_ARCHITECTURE_LIMITS,
     knowledgeCounts: {

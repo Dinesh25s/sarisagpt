@@ -130,6 +130,8 @@ function buildProviderCandidates(
 }
 
 export async function POST(req: NextRequest) {
+  if(process.env.SARISA_ZERO_PREVIEW==="1")return NextResponse.json({error:"Cloud inference is disabled under the zero budget. Choose local tools."},{status:403});
+
   try {
     const body = (await req.json()) as ChatRequestBody;
     const messages = Array.isArray(body.messages) ? body.messages : [];
@@ -213,7 +215,7 @@ export async function POST(req: NextRequest) {
         ? "Daily/Monthly INR Budget Guardrail Active"
         : routingMode === "local_private"
           ? "Local/Private Mode (No External Calls)"
-          : "SARISAGPT Instant Deterministic & RAG Engine";
+          : "Sarisa Instant Deterministic & RAG Engine";
       return NextResponse.json({
         reply: synth.reply,
         modelUsed: reason,
@@ -357,8 +359,8 @@ export async function POST(req: NextRequest) {
 
     const synth = synthesizeZeroWaitReply({ query: lastUser, mode, toolResults: allToolResults });
     return NextResponse.json({
-      reply: `${synth.reply}\n\n---\n*Cloud model fallback triggered (${fallbackErrors.join("; ") || "provider unavailable"}); served from deterministic SARISAGPT Grounding Engine.*`,
-      modelUsed: "SARISAGPT Deterministic Grounded Fallback",
+      reply: `${synth.reply}\n\n---\n*Cloud model fallback triggered (${fallbackErrors.join("; ") || "provider unavailable"}); served from deterministic Sarisa Grounding Engine.*`,
+      modelUsed: "Sarisa Deterministic Grounded Fallback",
       providerUsed: "Fallback Chain",
       routingDecision,
       reasoningTrace: reasoningTraceBase("Deterministic Fallback", fallbackErrors.join("; ")),
