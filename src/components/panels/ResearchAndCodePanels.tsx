@@ -149,6 +149,14 @@ export function DeepResearchPanel() {
   const [loading, setLoading] = useState(false);
   const [papers, setPapers] = useState<ResearchPaperItem[]>([]);
   const [equations, setEquations] = useState<string[]>([]);
+  const [contradictions, setContradictions] = useState<Array<{ topic: string; summary: string }>>([]);
+  const [epistemicBreakdown, setEpistemicBreakdown] = useState<{
+    establishedFacts: string[];
+    preprintsAndHypotheses: string[];
+    assumptions: string[];
+    unknowns: string[];
+  } | null>(null);
+  const [markdownReport, setMarkdownReport] = useState("");
   const [bibtex, setBibtex] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
   const [engineLabel, setEngineLabel] = useState("");
@@ -168,6 +176,14 @@ export function DeepResearchPanel() {
         papers?: ResearchPaperItem[];
         extractedEquations?: string[];
         extracted_equations?: string[];
+        contradictions?: Array<{ topic: string; summary: string }>;
+        epistemicBreakdown?: {
+          establishedFacts: string[];
+          preprintsAndHypotheses: string[];
+          assumptions: string[];
+          unknowns: string[];
+        };
+        markdownReport?: string;
         bibtexBundle?: string;
         warnings?: string[];
         error?: string;
@@ -175,6 +191,9 @@ export function DeepResearchPanel() {
       if (!res.ok) throw new Error(data.error || "Failed query");
       setPapers(data.papers || []);
       setEquations(data.extractedEquations || data.extracted_equations || []);
+      setContradictions(data.contradictions || []);
+      setEpistemicBreakdown(data.epistemicBreakdown || null);
+      setMarkdownReport(data.markdownReport || "");
       setBibtex(
         data.bibtexBundle || (data.papers || []).map((p) => p.bibtex || "").filter(Boolean).join("\n\n"),
       );
@@ -187,12 +206,12 @@ export function DeepResearchPanel() {
     }
   };
 
-  const downloadBibtex = () => {
-    const blob = new Blob([bibtex], { type: "text/plain;charset=utf-8" });
+  const downloadFile = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "sarisagpt-references.bib";
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -207,18 +226,38 @@ export function DeepResearchPanel() {
               Sarisa Deep Research Engine (Live Scholarly Sources)
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Queries real arXiv, OpenAlex, Crossref, and Semantic Scholar APIs with explicit epistemic classification. Zero fabricated DOIs or citations.
+              Queries real arXiv, OpenAlex, Crossref, and Semantic Scholar APIs with contradiction checks &amp; epistemic tags. Zero fabricated DOIs.
             </p>
           </div>
-          {bibtex && (
-            <button
-              type="button"
-              onClick={downloadBibtex}
-              className="sr-panel-strong inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-cyan-500/40"
-            >
-              <Download className="h-3.5 w-3.5" /> Export BibTeX ({papers.length})
-            </button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {markdownReport && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => downloadFile("sarisagpt-research-report.md", markdownReport)}
+                  className="sr-panel-strong inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-cyan-500/40"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export Markdown
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="sr-panel-strong inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-cyan-500/40"
+                >
+                  Print / Save PDF
+                </button>
+              </>
+            )}
+            {bibtex && (
+              <button
+                type="button"
+                onClick={() => downloadFile("sarisagpt-references.bib", bibtex)}
+                className="sr-panel-strong inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:border-cyan-500/40"
+              >
+                <Download className="h-3.5 w-3.5" /> Export BibTeX ({papers.length})
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
@@ -252,6 +291,41 @@ export function DeepResearchPanel() {
           </p>
         )}
       </div>
+
+      {contradictions.length > 0 && (
+        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 space-y-1.5 text-xs">
+          <h3 className="font-display font-bold text-amber-300">Contradiction &amp; Divergence Detection</h3>
+          {contradictions.map((c, idx) => (
+            <p key={idx} className="text-amber-100/90">
+              <strong>{c.topic}:</strong> {c.summary}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {epistemicBreakdown && (
+        <div className="grid gap-3 md:grid-cols-2 text-xs">
+          <div className="sr-panel rounded-xl p-4 space-y-1.5">
+            <h3 className="font-display font-semibold text-emerald-400">
+              Established Peer-Reviewed ({epistemicBreakdown.establishedFacts.length})
+            </h3>
+            {epistemicBreakdown.establishedFacts.slice(0, 4).map((f, i) => (
+              <p key={i} className="text-[var(--text-muted)]">• {f}</p>
+            ))}
+          </div>
+          <div className="sr-panel rounded-xl p-4 space-y-1.5">
+            <h3 className="font-display font-semibold text-sky-400">
+              Preprints &amp; Explicit Unknowns
+            </h3>
+            {epistemicBreakdown.preprintsAndHypotheses.slice(0, 3).map((h, i) => (
+              <p key={i} className="text-[var(--text-muted)]">• [Hypothesis] {h}</p>
+            ))}
+            {epistemicBreakdown.unknowns.slice(0, 2).map((u, i) => (
+              <p key={`u-${i}`} className="text-amber-300/90">• [Unknown] {u}</p>
+            ))}
+          </div>
+        </div>
+      )}
 
       {equations.length > 0 && (
         <div className="sr-panel rounded-xl p-4">
@@ -332,18 +406,29 @@ export function CodingWorkspacePanel() {
   const [editedCode, setEditedCode] = useState("");
   const [diffText, setDiffText] = useState("");
   const [verifyMsg, setVerifyMsg] = useState("");
+  const [gitBranch, setGitBranch] = useState("unknown");
+  const [targetBranch, setTargetBranch] = useState("feat/sandbox-patch");
+  const [commitMessage, setCommitMessage] = useState("chore: verified robotics sandbox update");
+  const [gitApproved, setGitApproved] = useState(false);
+  const [loopStages, setLoopStages] = useState<Array<{ stage: string; status: string; detail: string }>>([]);
   const [loading, setLoading] = useState(false);
 
   const loadTree = async () => {
     const res = await fetch("/api/code?action=tree");
     const data = (await res.json()) as { files?: Array<{ path: string; extension: string }> };
     setFiles(data.files || []);
+    const gitRes = await fetch("/api/code?action=git");
+    if (gitRes.ok) {
+      const gitData = (await gitRes.json()) as { branch?: string };
+      if (gitData.branch) setGitBranch(gitData.branch);
+    }
   };
 
   const openFile = async (rel: string) => {
     setSelectedPath(rel);
     setDiffText("");
     setVerifyMsg("");
+    setLoopStages([]);
     const res = await fetch(`/api/code?action=read&path=${encodeURIComponent(rel)}`);
     const data = (await res.json()) as { content?: string; error?: string };
     const text = data.content ?? data.error ?? "";
@@ -378,6 +463,7 @@ export function CodingWorkspacePanel() {
   const verifyCode = async () => {
     setLoading(true);
     try {
+      const isPy = selectedPath.endsWith(".py");
       const res = await fetch("/api/code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -385,7 +471,7 @@ export function CodingWorkspacePanel() {
           action: "run_sandbox",
           path: selectedPath,
           newContent: editedCode,
-          commandKey: "pytest",
+          commandKey: isPy ? "python_syntax" : "pytest",
         }),
       });
       const data = (await res.json()) as {
@@ -397,8 +483,76 @@ export function CodingWorkspacePanel() {
       };
       const diags = data.diagnostics?.length ? ` Issues: ${data.diagnostics.join("; ")}` : "";
       setVerifyMsg(
-        `${data.passed ? "PASSED" : "FAILED"}${diags}${data.note ? ` — ${data.note}` : ""}${data.stdout ? `\n${data.stdout}` : ""}`,
+        `${data.passed ? "PASSED" : "FAILED"}${diags}${data.note ? ` — ${data.note}` : ""}${data.stdout ? `\n${data.stdout}` : ""}${data.stderr ? `\n${data.stderr}` : ""}`,
       );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runSandboxLoop = async () => {
+    setLoading(true);
+    setLoopStages([]);
+    try {
+      const res = await fetch("/api/code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "agent_loop",
+          goal: `Verify ${selectedPath} syntax inside isolated disposable sandbox`,
+          path: selectedPath.split("/").pop() || "sandbox_check.py",
+          revisions: [editedCode || "def ok() -> int:\n    return 1\n"],
+          commandKey: selectedPath.endsWith(".py") ? "python_syntax" : "git_status",
+        }),
+      });
+      const data = (await res.json()) as {
+        stages?: Array<{ stage: string; status: string; detail: string }>;
+        review_summary?: string;
+        error?: string;
+      };
+      if (data.stages) setLoopStages(data.stages);
+      if (data.review_summary || data.error) {
+        setVerifyMsg(data.review_summary || data.error || "");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runGitAction = async (kind: "git_branch" | "git_commit") => {
+    if (!gitApproved) {
+      setVerifyMsg("Human approval checkbox must be checked before running local git write actions.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          kind === "git_branch"
+            ? { action: "git_branch", branchName: targetBranch, humanApproved: gitApproved }
+            : {
+                action: "git_commit",
+                commitMessage,
+                paths: [selectedPath],
+                humanApproved: gitApproved,
+              },
+        ),
+      });
+      const data = (await res.json()) as {
+        branch?: string;
+        created?: boolean;
+        committed?: boolean;
+        output?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setVerifyMsg(`Git ${kind} blocked (${res.status}): ${data.error || "Approval/worker required"}`);
+        return;
+      }
+      if (data.branch) setGitBranch(data.branch);
+      setVerifyMsg(`Git ${kind} OK: ${data.output || JSON.stringify(data)}`);
     } finally {
       setLoading(false);
     }
@@ -419,15 +573,20 @@ export function CodingWorkspacePanel() {
       <div className="sr-panel rounded-2xl p-4 lg:col-span-4 max-h-[680px] overflow-y-auto">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-display text-sm font-bold flex items-center gap-2">
-            <FileCode2 className="h-4 w-4 text-[var(--accent-cyan)]" /> Workspace Explorer ({files.length})
+            <FileCode2 className="h-4 w-4 text-[var(--accent-cyan)]" /> Workspace ({files.length})
           </h2>
-          <button
-            type="button"
-            onClick={loadTree}
-            className="text-[11px] text-[var(--accent-cyan)] hover:underline"
-          >
-            Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-cyan-300">
+              git:{gitBranch}
+            </span>
+            <button
+              type="button"
+              onClick={loadTree}
+              className="text-[11px] text-[var(--accent-cyan)] hover:underline"
+            >
+              Refresh
+            </button>
+          </div>
         </div>
         <div className="space-y-1">
           {files.slice(0, 80).map((f) => (
@@ -472,12 +631,60 @@ export function CodingWorkspacePanel() {
             </button>
             <button
               type="button"
+              onClick={runSandboxLoop}
+              disabled={loading}
+              className="sr-panel-strong rounded-lg px-3 py-1.5 text-xs font-medium hover:border-cyan-500/40"
+            >
+              Run Agent Loop
+            </button>
+            <button
+              type="button"
               onClick={downloadPatch}
               className="sr-panel-strong inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium"
             >
               <Download className="h-3.5 w-3.5" /> Patch
             </button>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-slate-950/40 p-2.5 text-xs">
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-300">
+            <input
+              type="checkbox"
+              checked={gitApproved}
+              onChange={(e) => setGitApproved(e.target.checked)}
+              className="accent-cyan-400"
+            />
+            Human Approve Local Git Action
+          </label>
+          <input
+            value={targetBranch}
+            onChange={(e) => setTargetBranch(e.target.value)}
+            placeholder="Branch name"
+            className="sr-panel-strong rounded-lg px-2 py-1 font-mono text-[11px]"
+          />
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void runGitAction("git_branch")}
+            className="sr-panel-strong rounded-lg px-2.5 py-1 text-[11px] font-medium hover:border-cyan-500/40"
+          >
+            Checkout Branch
+          </button>
+          <input
+            value={commitMessage}
+            onChange={(e) => setCommitMessage(e.target.value)}
+            placeholder="Commit message"
+            className="sr-panel-strong min-w-[180px] flex-1 rounded-lg px-2 py-1 font-mono text-[11px]"
+          />
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void runGitAction("git_commit")}
+            className="sr-panel-strong rounded-lg px-2.5 py-1 text-[11px] font-medium hover:border-cyan-500/40"
+          >
+            Commit Active File
+          </button>
         </div>
 
         <textarea
@@ -495,10 +702,37 @@ export function CodingWorkspacePanel() {
           </div>
         )}
 
+        {loopStages.length > 0 && (
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-slate-950/70 p-3 space-y-1">
+            {loopStages.map((st, idx) => (
+              <div key={idx} className="font-mono text-[11px] flex items-center gap-2">
+                <span className="uppercase text-cyan-400">[{st.stage}]</span>
+                <span className={st.status === "failed" ? "text-rose-400" : "text-emerald-400"}>{st.status}</span>
+                <span className="text-slate-300 truncate">{st.detail}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {diffText && (
-          <pre className="max-h-60 overflow-auto rounded-xl border border-[var(--border-subtle)] bg-slate-950/90 p-3 font-mono text-[11px] text-emerald-300">
-            {diffText}
-          </pre>
+          <div className="max-h-60 overflow-auto rounded-xl border border-[var(--border-subtle)] bg-slate-950/90 p-3 font-mono text-[11px] space-y-0.5">
+            {diffText.split("\n").map((line, idx) => {
+              const cls = line.startsWith("+++") || line.startsWith("---")
+                ? "text-slate-400 font-semibold"
+                : line.startsWith("+")
+                  ? "bg-emerald-500/15 text-emerald-300"
+                  : line.startsWith("-")
+                    ? "bg-rose-500/15 text-rose-300"
+                    : line.startsWith("@@")
+                      ? "text-cyan-300"
+                      : "text-slate-300";
+              return (
+                <div key={idx} className={`${cls} whitespace-pre`}>
+                  {line || " "}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

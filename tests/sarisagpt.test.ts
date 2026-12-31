@@ -5,6 +5,10 @@ import {
   calculateUavPropulsion,
   calculateUrdfInertia,
   convertNedToEnu,
+  enuPositionToNed,
+  nedPositionToEnu,
+  validateInertiaTensor,
+  validateRotationMatrixSO3,
 } from "@/lib/robotics-math";
 import { executeRoboticsTool, selectToolsForPrompt } from "@/lib/tools";
 
@@ -81,5 +85,36 @@ describe("SARISAGPT Real-Time Tools & Robotics Physics", () => {
     const projTool = executeRoboticsTool("lookup_dinesh_projects", { filter: "arka" });
     expect(projTool.status).toBe("success");
     expect(projTool.summary).toContain("SARISA UAS");
+  });
+
+  it("validates cylinder inertia axes, Steiner shift, triangle inequality, and SO(3) NED/ENU transforms", () => {
+    const cylZ = calculateUrdfInertia({ shape: "cylinder", massKg: 2.0, radiusM: 0.05, lengthM: 0.6, axis: "z" });
+    const cylX = calculateUrdfInertia({ shape: "cylinder", massKg: 2.0, radiusM: 0.05, lengthM: 0.6, axis: "x" });
+    expect(cylZ.validation.valid).toBe(true);
+    expect(cylX.validation.valid).toBe(true);
+    expect(cylX.ixx).toBeLessThan(cylX.izz);
+    expect(cylX.ixx).toBeCloseTo(cylZ.izz, 5);
+
+    const shifted = calculateUrdfInertia({
+      shape: "box",
+      massKg: 3.0,
+      xM: 0.2,
+      yM: 0.2,
+      zM: 0.2,
+      originXyzM: [0.1, 0.2, 0],
+    });
+    expect(shifted.ixy).toBeCloseTo(-0.06, 5);
+    expect(shifted.validation.valid).toBe(true);
+
+    const badTri = validateInertiaTensor({ ixx: 0.02, iyy: 0.02, izz: 0.5 });
+    expect(badTri.valid).toBe(false);
+    expect(badTri.triangleInequalityOk).toBe(false);
+
+    const ned = convertNedToEnu(0, 5, 90);
+    expect(ned.rotationMatrixValidSo3).toBe(true);
+    expect(validateRotationMatrixSO3([[0, 1, 0], [1, 0, 0], [0, 0, -1]]).valid).toBe(true);
+    const enuPos = nedPositionToEnu(12.5, -3.2, -5.0);
+    expect(enuPos).toEqual({ xEastM: -3.2, yNorthM: 12.5, zUpM: 5.0 });
+    expect(enuPositionToNed(enuPos.xEastM, enuPos.yNorthM, enuPos.zUpM)).toEqual({ northM: 12.5, eastM: -3.2, downM: -5.0 });
   });
 });

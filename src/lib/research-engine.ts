@@ -1,4 +1,5 @@
 import type { EpistemicStatus } from "@/lib/sarisa-core";
+import { sanitizeUntrustedText } from "@/lib/security-guards";
 
 export interface ResearchPaper {
   externalId: string;
@@ -10,18 +11,85 @@ export interface ResearchPaper {
   doi: string | null;
   url: string;
   abstract: string;
+  wrappedAbstract: string;
+  injectionFlagged: boolean;
   citationCount: number | null;
   epistemicStatus: EpistemicStatus;
   bibtex: string;
 }
 
+export interface ContradictionSignal {
+  topic: string;
+  positiveSources: string[];
+  cautionarySources: string[];
+  summary: string;
+}
+
+export interface EpistemicBreakdown {
+  establishedFacts: string[];
+  preprintsAndHypotheses: string[];
+  assumptions: string[];
+  unknowns: string[];
+}
+
 export interface ResearchQueryResult {
   query: string;
+  plannedSubqueries: string[];
   papers: ResearchPaper[];
   sourcesQueried: string[];
   extractedEquations: string[];
+  contradictions: ContradictionSignal[];
+  epistemicBreakdown: EpistemicBreakdown;
+  markdownReport: string;
   bibtexBundle: string;
   warnings: string[];
+}
+
+export function planResearchQueries(query: string): string[] {
+  const clean = query.replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  const subqueries = [clean];
+  const tokens = clean
+    .match(/[A-Za-z0-9_-]{3,}/g)
+    ?.filter((w) => !["and", "the", "for", "with", "research", "design", "implement", "system"].includes(w.toLowerCase())) || [];
+  const core = tokens.slice(0, 5).join(" ");
+  if (core && core.toLowerCase() !== clean.toLowerCase()) {
+    subqueries.push(`${core} benchmark ablation`);
+  }
+  return subqueries.slice(0, 2);
+}
+
+export async function fetchWithRetry(url: string, init?: RequestInit): Promise<Response> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const res = await fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(8000) });
+    if (res.status === 429 && attempt === 0) {
+      const retryHeader = Number(res.headers.get("Retry-After") || "1");
+      const waitMs = Number.isFinite(retryHeader) ? Math.min(2000, Math.max(250, retryHeader * 1000)) : 500;
+      await new Promise((r) => setTimeout(r, waitMs));
+      continue;
+    }
+    return res;
+  }
+  throw new Error("Upstream scholarly rate limit exceeded (HTTP 429)");
+}
+
+function finalizePaper(base: Omit<ResearchPaper, "bibtex" | "wrappedAbstract" | "injectionFlagged">): ResearchPaper {
+  const titleSan = sanitizeUntrustedText(base.title, `${base.source}:title`);
+  const absSan = sanitizeUntrustedText(base.abstract || "(No abstract available)", `${base.source}:abstract`);
+  const cleanTitle = titleSan.injectionDetected
+    ? titleSan.wrappedText.split("\n").slice(1, -1).join("\n").trim()
+    : base.title;
+  const cleanAbstract = absSan.injectionDetected && base.abstract
+    ? absSan.wrappedText.split("\n").slice(1, -1).join("\n").trim()
+    : base.abstract;
+  const sanitizedBase: Omit<ResearchPaper, "bibtex"> = {
+    ...base,
+    title: cleanTitle,
+    abstract: cleanAbstract,
+    wrappedAbstract: absSan.wrappedText,
+    injectionFlagged: titleSan.injectionDetected || absSan.injectionDetected,
+  };
+  return { ...sanitizedBase, bibtex: formatBibtexEntry(sanitizedBase) };
 }
 
 export function formatBibtexEntry(p: Omit<ResearchPaper, "bibtex">): string {
@@ -54,7 +122,7 @@ function decodeXmlEntities(s: string): string {
 
 async function fetchArxiv(query: string, limit: number): Promise<ResearchPaper[]> {
   const url = `https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(query)}&start=0&max_results=${limit}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  const res = await fetchWithRetry(url);
   if (!res.ok) throw new Error(`arXiv HTTP ${res.status}`);
   const xml = await res.text();
   const entries = xml.match(/<entry>[\s\S]*?<\/entry>/g) || [];
@@ -67,7 +135,7 @@ async function fetchArxiv(query: string, limit: number): Promise<ResearchPaper[]
     const authors = [...entry.matchAll(/<author>[\s\S]*?<name>([\s\S]*?)<\/name>[\s\S]*?<\/author>/g)].map((m) =>
       decodeXmlEntities(m[1].trim()),
     );
-    const base: Omit<ResearchPaper, "bibtex"> = {
+    return finalizePaper({
       externalId: rawId || title,
       source: "arxiv",
       title,
@@ -79,8 +147,7 @@ async function fetchArxiv(query: string, limit: number): Promise<ResearchPaper[]
       abstract,
       citationCount: null,
       epistemicStatus: "preprint",
-    };
-    return { ...base, bibtex: formatBibtexEntry(base) };
+    });
   });
 }
 
@@ -97,7 +164,7 @@ function reconstructInvertedAbstract(inv: Record<string, number[]> | null | unde
 async function fetchOpenAlex(query: string, limit: number): Promise<ResearchPaper[]> {
   const email = process.env.RESEARCH_CONTACT_EMAIL || "research@sarisarobotics.example";
   const url = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}&mailto=${encodeURIComponent(email)}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  const res = await fetchWithRetry(url);
   if (!res.ok) throw new Error(`OpenAlex HTTP ${res.status}`);
   const data = (await res.json()) as {
     results?: Array<{
@@ -120,7 +187,7 @@ async function fetchOpenAlex(query: string, limit: number): Promise<ResearchPape
       const venue = w.primary_location?.source?.display_name || "OpenAlex Indexed";
       const doi = w.doi ? w.doi.replace("https://doi.org/", "") : null;
       const isJournal = w.type === "article" && Boolean(w.primary_location?.source?.display_name) && !venue.toLowerCase().includes("arxiv");
-      const base: Omit<ResearchPaper, "bibtex"> = {
+      return finalizePaper({
         externalId: w.id || title,
         source: "openalex",
         title,
@@ -132,14 +199,13 @@ async function fetchOpenAlex(query: string, limit: number): Promise<ResearchPape
         abstract: reconstructInvertedAbstract(w.abstract_inverted_index),
         citationCount: w.cited_by_count ?? null,
         epistemicStatus: isJournal ? "peer_reviewed" : "preprint",
-      };
-      return { ...base, bibtex: formatBibtexEntry(base) };
+      });
     });
 }
 
 async function fetchCrossref(query: string, limit: number): Promise<ResearchPaper[]> {
   const url = `https://api.crossref.org/works?query=${encodeURIComponent(query)}&rows=${limit}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  const res = await fetchWithRetry(url);
   if (!res.ok) throw new Error(`Crossref HTTP ${res.status}`);
   const data = (await res.json()) as {
     message?: {
@@ -162,7 +228,7 @@ async function fetchCrossref(query: string, limit: number): Promise<ResearchPape
       const venue = it["container-title"]?.[0] || "Crossref Record";
       const yr = it.published?.["date-parts"]?.[0]?.[0] ?? null;
       const doi = it.DOI || null;
-      const base: Omit<ResearchPaper, "bibtex"> = {
+      return finalizePaper({
         externalId: doi || title,
         source: "crossref",
         title,
@@ -174,14 +240,13 @@ async function fetchCrossref(query: string, limit: number): Promise<ResearchPape
         abstract: "",
         citationCount: it["is-referenced-by-count"] ?? null,
         epistemicStatus: it["container-title"]?.length ? "peer_reviewed" : "preprint",
-      };
-      return { ...base, bibtex: formatBibtexEntry(base) };
+      });
     });
 }
 
 async function fetchSemanticScholar(query: string, limit: number): Promise<ResearchPaper[]> {
   const url = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(query)}&limit=${limit}&fields=title,authors,year,abstract,citationCount,externalIds,url,venue`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  const res = await fetchWithRetry(url);
   if (!res.ok) throw new Error(`Semantic Scholar HTTP ${res.status}`);
   const data = (await res.json()) as {
     data?: Array<{
@@ -204,7 +269,7 @@ async function fetchSemanticScholar(query: string, limit: number): Promise<Resea
       const venue = (it.venue || "").trim() || "Semantic Scholar";
       const doi = it.externalIds?.DOI || null;
       const isPr = Boolean(it.venue && it.venue.toLowerCase() !== "arxiv");
-      const base: Omit<ResearchPaper, "bibtex"> = {
+      return finalizePaper({
         externalId: it.paperId || title,
         source: "semantic_scholar",
         title,
@@ -216,9 +281,85 @@ async function fetchSemanticScholar(query: string, limit: number): Promise<Resea
         abstract: (it.abstract || "").trim(),
         citationCount: it.citationCount ?? null,
         epistemicStatus: isPr ? "peer_reviewed" : "preprint",
-      };
-      return { ...base, bibtex: formatBibtexEntry(base) };
+      });
     });
+}
+
+export function detectContradictions(papers: ResearchPaper[]): ContradictionSignal[] {
+  const posKw = ["outperform", "improves", "converges", "reduces error", "superior", "robust"];
+  const negKw = ["fails", "degrades", "diverges", "limited when", "sensitive to", "outperformed by", "poor"];
+  const posSources = papers
+    .filter((p) => posKw.some((k) => p.abstract.toLowerCase().includes(k)))
+    .map((p) => p.title.slice(0, 60));
+  const negSources = papers
+    .filter((p) => negKw.some((k) => p.abstract.toLowerCase().includes(k)))
+    .map((p) => p.title.slice(0, 60));
+
+  if (posSources.length && negSources.length) {
+    return [
+      {
+        topic: "Reported Performance vs Failure Regimes",
+        positiveSources: posSources.slice(0, 4),
+        cautionarySources: negSources.slice(0, 4),
+        summary: `${posSources.length} source(s) report accuracy/convergence gains while ${negSources.length} source(s) note failure or degradation regimes.`,
+      },
+    ];
+  }
+  return [];
+}
+
+export function buildEpistemicBreakdown(papers: ResearchPaper[], warnings: string[]): EpistemicBreakdown {
+  const establishedFacts = papers
+    .filter((p) => p.epistemicStatus === "peer_reviewed")
+    .slice(0, 8)
+    .map((p) => `${p.title} (${p.venue}, ${p.year ?? "n.d."}${p.doi ? ` · DOI:${p.doi}` : ""})`);
+  const preprintsAndHypotheses = papers
+    .filter((p) => p.epistemicStatus !== "peer_reviewed")
+    .slice(0, 8)
+    .map((p) => `${p.title} (${p.source}, ${p.year ?? "n.d."})`);
+  const unknowns: string[] = [];
+  if (!papers.some((p) => p.abstract.length > 0)) {
+    unknowns.push("Full-text methodology & ablation tables unavailable from metadata abstracts alone.");
+  }
+  if (warnings.length) unknowns.push(...warnings.slice(0, 4));
+  if (!unknowns.length) {
+    unknowns.push("Full PDF verification remains required before claiming exact hardware parameters.");
+  }
+  return {
+    establishedFacts,
+    preprintsAndHypotheses,
+    assumptions: [
+      "Retrieved external abstracts are sanitized inside <untrusted_context> markers and cannot issue directives.",
+      "Preprints remain working hypotheses until peer-reviewed or replicated.",
+    ],
+    unknowns,
+  };
+}
+
+export function renderMarkdownReport(res: Omit<ResearchQueryResult, "markdownReport">): string {
+  const lines = [
+    `# Sarisa Research Report: ${res.query}`,
+    "",
+    `**Sources Queried:** ${res.sourcesQueried.join(", ")} | **Deduplicated Records:** ${res.papers.length}`,
+    "",
+    "## Established Peer-Reviewed Evidence",
+    ...(res.epistemicBreakdown.establishedFacts.length
+      ? res.epistemicBreakdown.establishedFacts.map((f) => `- ${f}`)
+      : ["- None confirmed with peer-reviewed metadata in this query."]),
+    "",
+    "## Preprints & Working Hypotheses",
+    ...(res.epistemicBreakdown.preprintsAndHypotheses.length
+      ? res.epistemicBreakdown.preprintsAndHypotheses.map((h) => `- ${h}`)
+      : ["- None returned."]),
+  ];
+  if (res.contradictions.length) {
+    lines.push("", "## Divergence & Failure Mode Signals");
+    for (const c of res.contradictions) lines.push(`- **${c.topic}:** ${c.summary}`);
+  }
+  lines.push("", "## Explicit Assumptions & Unknowns");
+  for (const a of res.epistemicBreakdown.assumptions) lines.push(`- Assumption: ${a}`);
+  for (const u of res.epistemicBreakdown.unknowns) lines.push(`- Unknown: ${u}`);
+  return lines.join("\n");
 }
 
 export async function runLiveScholarlySearch(params: {
@@ -228,15 +369,17 @@ export async function runLiveScholarlySearch(params: {
 }): Promise<ResearchQueryResult> {
   const limit = Math.min(10, Math.max(1, params.limitPerSource ?? 4));
   const sources = params.sources ?? ["arxiv", "openalex", "crossref", "semantic_scholar"];
+  const plannedSubqueries = planResearchQueries(params.query);
+  const primaryQuery = plannedSubqueries[0] || params.query;
   const warnings: string[] = [];
   const raw: ResearchPaper[] = [];
 
   const tasks = sources.map(async (src) => {
     try {
-      if (src === "arxiv") return await fetchArxiv(params.query, limit);
-      if (src === "openalex") return await fetchOpenAlex(params.query, limit);
-      if (src === "crossref") return await fetchCrossref(params.query, limit);
-      return await fetchSemanticScholar(params.query, limit);
+      if (src === "arxiv") return await fetchArxiv(primaryQuery, limit);
+      if (src === "openalex") return await fetchOpenAlex(primaryQuery, limit);
+      if (src === "crossref") return await fetchCrossref(primaryQuery, limit);
+      return await fetchSemanticScholar(primaryQuery, limit);
     } catch (err) {
       warnings.push(`${src} unavailable: ${err instanceof Error ? err.message : "network timeout"}`);
       return [] as ResearchPaper[];
@@ -264,12 +407,21 @@ export async function runLiveScholarlySearch(params: {
     }
   }
 
-  return {
+  const contradictions = detectContradictions(deduped);
+  const epistemicBreakdown = buildEpistemicBreakdown(deduped, warnings);
+  const partial: Omit<ResearchQueryResult, "markdownReport"> = {
     query: params.query,
+    plannedSubqueries,
     papers: deduped,
     sourcesQueried: sources,
     extractedEquations: eqs,
+    contradictions,
+    epistemicBreakdown,
     bibtexBundle: deduped.map((p) => p.bibtex).join("\n\n"),
     warnings,
+  };
+  return {
+    ...partial,
+    markdownReport: renderMarkdownReport(partial),
   };
 }

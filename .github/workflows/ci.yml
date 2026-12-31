@@ -18,12 +18,12 @@ jobs:
         run: pip install -r requirements.txt
       - name: Lint & Typecheck (ruff + mypy)
         run: |
-          ruff check sarisa api workers benchmarks infrastructure/db tests/python
-          mypy sarisa api workers benchmarks
+          ruff check sarisa api workers benchmarks scripts tests/python
+          mypy sarisa api workers benchmarks scripts
       - name: Run Python test suite & SarisaBench
         run: |
           pytest tests/python
-          python -m benchmarks.sarisabench.runner
+          python -m benchmarks.sarisabench.runner --output artifacts/sarisabench_latest.json
 
   nextjs-frontend:
     runs-on: ubuntu-latest
@@ -40,5 +40,35 @@ jobs:
           npm run typecheck
           npm run lint
           npm test
-      - name: Next.js Production Build
-        run: npm run build
+      - name: Next.js Production Build & Amplify Bundle Guard
+        run: |
+          npm run build
+          npm run amplify:package
+
+  deploy-staging:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [python-backend, nextjs-frontend]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Staging Smoke Targets
+        run: |
+          echo "Staging deployment requires STAGING_API_URL / AMPLIFY_APP_ID secrets configured in GitHub Environment 'staging'."
+          if [ -n "${{ vars.STAGING_HEALTH_URL }}" ]; then
+            curl -sf "${{ vars.STAGING_HEALTH_URL }}"
+          fi
+
+  deploy-production:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production # Requires manual reviewer approval in GitHub Settings -> Environments
+    steps:
+      - uses: actions/checkout@v4
+      - name: Production Gate Verification
+        run: |
+          echo "Production release approved. Verify live Amplify SSR + FastAPI /ready prior to traffic switch."
+          if [ -n "${{ vars.PROD_HEALTH_URL }}" ]; then
+            curl -sf "${{ vars.PROD_HEALTH_URL }}"
+          fi

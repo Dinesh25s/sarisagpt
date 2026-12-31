@@ -33,6 +33,10 @@ export interface CoreModeMeta {
   description: string;
   defaultModel: string;
   fallbacks: string[];
+  temperature: number;
+  maxTokens: number;
+  intendedTools: string[];
+  specialistPrefix: string;
   costTier: string;
 }
 
@@ -42,7 +46,11 @@ export const CORE_ROUTING_MODES: CoreModeMeta[] = [
     label: "Auto (Sarisa Core)",
     description: "Classifies task domain & complexity to minimize INR cost without sacrificing accuracy.",
     defaultModel: "google/gemma-4-26B-A4B-it",
-    fallbacks: ["deepseek-ai/DeepSeek-V4.1-Flash-1214", "Qwen/Qwen4-35B-A3B"],
+    fallbacks: ["Qwen/Qwen4-35B-A3B", "deepseek-ai/DeepSeek-V4.1-Flash-1214"],
+    temperature: 0.2,
+    maxTokens: 2048,
+    intendedTools: ["hybrid_rag_search"],
+    specialistPrefix: "Sarisa Core adaptive router: use deterministic tools first.",
     costTier: "Adaptive Low-Cost",
   },
   {
@@ -50,8 +58,12 @@ export const CORE_ROUTING_MODES: CoreModeMeta[] = [
     label: "Fast",
     description: "Low-latency voice/chat & crisp multimodal lookups.",
     defaultModel: "google/gemma-4-26B-A4B-it",
-    fallbacks: ["deepseek-ai/DeepSeek-V4.1-Flash-1214"],
-    costTier: "$0.07/$0.34 per 1M",
+    fallbacks: ["Qwen/Qwen4-35B-A3B", "deepseek-ai/DeepSeek-V4.1-Flash-1214"],
+    temperature: 0.2,
+    maxTokens: 1024,
+    intendedTools: ["hybrid_rag_search"],
+    specialistPrefix: "Concise low-latency robotics assistant.",
+    costTier: "$0.0455/$0.221 per 1M",
   },
   {
     id: "think",
@@ -59,15 +71,23 @@ export const CORE_ROUTING_MODES: CoreModeMeta[] = [
     description: "Balanced analytical synthesis with structured citations.",
     defaultModel: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
     fallbacks: ["Qwen/Qwen4-35B-A3B", "google/gemma-4-26B-A4B-it"],
-    costTier: "$0.14/$1.01 per 1M",
+    temperature: 0.25,
+    maxTokens: 2048,
+    intendedTools: ["hybrid_rag_search", "project_memory"],
+    specialistPrefix: "Structured robotics & systems engineering architect.",
+    costTier: "$0.15/$0.60 per 1M",
   },
   {
     id: "deep_think",
     label: "Deep Think",
     description: "Multi-step architecture, hypothesis verification & extended reasoning.",
     defaultModel: "Qwen/Qwen4-35B-A3B",
-    fallbacks: ["deepseek-ai/DeepSeek-V4.1-Flash-1214", "deepseek-ai/DeepSeek-R1"],
-    costTier: "$0.15/$0.60 per 1M",
+    fallbacks: ["deepseek-ai/DeepSeek-V4.1-Flash-1214", "deepseek-ai/DeepSeek-R1-0528"],
+    temperature: 0.18,
+    maxTokens: 4096,
+    intendedTools: ["hybrid_rag_search", "research_search", "sympy_solver"],
+    specialistPrefix: "Multi-step verifier: validate equations, edge cases & assumptions cleanly.",
+    costTier: "$0.02/$0.15 per 1M",
   },
   {
     id: "deep_research",
@@ -75,7 +95,11 @@ export const CORE_ROUTING_MODES: CoreModeMeta[] = [
     description: "Live arXiv/OpenAlex/Crossref/Semantic Scholar queries with epistemic badges.",
     defaultModel: "Qwen/Qwen4-35B-A3B",
     fallbacks: ["deepseek-ai/DeepSeek-V4.1-Flash-1214"],
-    costTier: "$0.15/$0.60 per 1M",
+    temperature: 0.15,
+    maxTokens: 4096,
+    intendedTools: ["research_search", "hybrid_rag_search", "citation_formatter"],
+    specialistPrefix: "Scientific research engine: cite verified scholarly records; distinguish facts, hypotheses & unknowns.",
+    costTier: "$0.02/$0.15 per 1M",
   },
   {
     id: "code_agent",
@@ -83,6 +107,10 @@ export const CORE_ROUTING_MODES: CoreModeMeta[] = [
     description: "Scoped workspace exploration, multi-file diffs, compiler & test verification.",
     defaultModel: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
     fallbacks: ["Qwen/Qwen4-35B-A3B", "Qwen/Qwen2.5-Coder-32B-Instruct"],
+    temperature: 0.1,
+    maxTokens: 3072,
+    intendedTools: ["workspace_tree", "workspace_diff", "sandbox_test_runner"],
+    specialistPrefix: "Scoped coding agent: inspect -> plan -> edit -> test -> review; never invent test output.",
     costTier: "$0.003 cached in",
   },
   {
@@ -90,7 +118,11 @@ export const CORE_ROUTING_MODES: CoreModeMeta[] = [
     label: "Mathematics",
     description: "Symbolic derivation, matrix algebra, residuals & LaTeX rendering.",
     defaultModel: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
-    fallbacks: ["Qwen/Qwen4-35B-A3B", "deepseek-ai/DeepSeek-R1"],
+    fallbacks: ["Qwen/Qwen4-35B-A3B", "deepseek-ai/DeepSeek-R1-0528"],
+    temperature: 0.05,
+    maxTokens: 3072,
+    intendedTools: ["sympy_solver", "equation_verifier", "notebook_exporter"],
+    specialistPrefix: "Deterministic math lab: offload arithmetic & symbolic steps to SymPy/numeric solvers.",
     costTier: "Deterministic + Flash",
   },
   {
@@ -99,6 +131,10 @@ export const CORE_ROUTING_MODES: CoreModeMeta[] = [
     description: "SI dimensional consistency, kinematics, fluid dynamics & RK4 solvers.",
     defaultModel: "Qwen/Qwen4-35B-A3B",
     fallbacks: ["deepseek-ai/DeepSeek-V4.1-Flash-1214"],
+    temperature: 0.08,
+    maxTokens: 3072,
+    intendedTools: ["dimensional_checker", "rk4_integrator", "aero_hover"],
+    specialistPrefix: "Computational physics engine: enforce 7D SI dimensions & validity assumptions.",
     costTier: "Deterministic + Qwen4",
   },
   {
@@ -107,6 +143,10 @@ export const CORE_ROUTING_MODES: CoreModeMeta[] = [
     description: "EKF/UKF/PID/MPC control, ROS 2 nodes, URDF inspection & MAVLink/SITL workflows.",
     defaultModel: "Qwen/Qwen4-35B-A3B",
     fallbacks: ["deepseek-ai/DeepSeek-V4.1-Flash-1214", "google/gemma-4-26B-A4B-it"],
+    temperature: 0.12,
+    maxTokens: 4096,
+    intendedTools: ["ekf_precision_landing", "urdf_inertia_validator", "ned_enu_bridge", "pid_mpc_analyzer"],
+    specialistPrefix: "SARISA Robotics Lab engineer: enforce REP-103 NED<->ENU frames, PD inertia & locked hardware actuation.",
     costTier: "Supervised Lab",
   },
   {
@@ -115,23 +155,74 @@ export const CORE_ROUTING_MODES: CoreModeMeta[] = [
     description: "High-budget frontier escalation; defaults to Qwen4 unless restricted tier enabled.",
     defaultModel: "moonshotai/Kimi-K3.1-Pro",
     fallbacks: ["Qwen/Qwen4-35B-A3B", "deepseek-ai/DeepSeek-V4.1-Flash-1214"],
-    costTier: "$3.00/$15.00 Restricted",
+    temperature: 0.15,
+    maxTokens: 4096,
+    intendedTools: ["research_search", "sympy_solver", "ekf_precision_landing", "sandbox_test_runner"],
+    specialistPrefix: "Expert frontier escalation mode (restricted license & higher output pricing).",
+    costTier: "$0.30/$8.00 Restricted",
   },
   {
     id: "local_private",
     label: "Local / Private (WebGPU)",
     description: "Zero external cloud calls; runs purely on WebGPU & local deterministic engines.",
     defaultModel: "Qwen3.5-4B-q4f16_1-MLC",
-    fallbacks: [],
+    fallbacks: ["SmolLM2-360M-Instruct-q4f32_1-MLC"],
+    temperature: 0.2,
+    maxTokens: 1024,
+    intendedTools: ["hybrid_rag_search", "local_webgpu"],
+    specialistPrefix: "100% client-private offline mode: no outbound network calls.",
     costTier: "₹0 / Offline",
   },
 ];
+
+export class ProviderCircuitBreaker {
+  private readonly threshold: number;
+  private readonly cooldownMs: number;
+  private failures = new Map<string, number>();
+  private openedAt = new Map<string, number>();
+
+  constructor(threshold = 3, cooldownMs = 45_000) {
+    this.threshold = threshold;
+    this.cooldownMs = cooldownMs;
+  }
+
+  allow(key: string): boolean {
+    const opened = this.openedAt.get(key);
+    if (opened === undefined) return true;
+    return Date.now() - opened >= this.cooldownMs;
+  }
+
+  recordSuccess(key: string): void {
+    this.failures.delete(key);
+    this.openedAt.delete(key);
+  }
+
+  recordFailure(key: string): void {
+    const next = (this.failures.get(key) ?? 0) + 1;
+    this.failures.set(key, next);
+    if (next >= this.threshold) {
+      this.openedAt.set(key, Date.now());
+    }
+  }
+
+  status(key: string): "closed" | "open" | "half_open" {
+    const opened = this.openedAt.get(key);
+    if (opened === undefined) return "closed";
+    return Date.now() - opened >= this.cooldownMs ? "half_open" : "open";
+  }
+}
+
+export const globalProviderBreaker = new ProviderCircuitBreaker();
 
 export interface CoreRoutingDecision {
   requestedMode: CoreRoutingMode;
   resolvedMode: CoreRoutingMode;
   primaryModel: string;
   fallbackModels: string[];
+  temperature: number;
+  maxTokens: number;
+  intendedTools: string[];
+  specialistPrefix: string;
   licenseName: string;
   licenseClass: LicenseClass;
   complexityScore: number;
@@ -146,14 +237,14 @@ export function classifyPromptMode(prompt: string): {
   rationale: string;
 } {
   const p = prompt.toLowerCase();
-  if (/(ekf|kalman|ros ?2|urdf|px4|ardupilot|mavlink|slam|nav2|drone|jacobian|gazebo|sitl)/.test(p)) {
+  if (/(ekf|kalman|ros ?2|urdf|px4|ardupilot|mavlink|slam|nav2|drone|jacobian|gazebo|sitl|inertia)/.test(p)) {
     return {
       mode: "robotics_lab",
       complexity: 0.85,
       rationale: "Detected autonomous robotics, kinematics, ROS 2, or UAV state estimation intent.",
     };
   }
-  if (/(derive|integral|differential equation|eigenvalue|sympy|laplace|taylor|linear system)/.test(p)) {
+  if (/(derive|integral|differential equation|eigenvalue|sympy|laplace|taylor|linear system|dsolve|ode)/.test(p)) {
     return {
       mode: "mathematics",
       complexity: 0.8,
@@ -167,14 +258,14 @@ export function classifyPromptMode(prompt: string): {
       rationale: "Detected physics conservation & SI dimensional verification intent.",
     };
   }
-  if (/(arxiv|paper|citation|literature review|doi|benchmark|state of the art|survey)/.test(p)) {
+  if (/(arxiv|paper|citation|literature review|doi|benchmark|state of the art|survey|contradiction)/.test(p)) {
     return {
       mode: "deep_research",
       complexity: 0.82,
       rationale: "Detected live scholarly lookup & epistemic literature review intent.",
     };
   }
-  if (/(refactor|pytest|unit test|diff|bug|compile|cmake|dockerfile|typescript|python node)/.test(p)) {
+  if (/(refactor|pytest|unit test|diff|bug|compile|cmake|dockerfile|typescript|python node|commit|pull request)/.test(p)) {
     return {
       mode: "code_agent",
       complexity: 0.75,
@@ -213,18 +304,21 @@ export function routeWithSarisaCore(params: {
   if (params.pinnedModel) {
     const found = lookupModel(params.pinnedModel);
     const resolvedMode: CoreRoutingMode = requestedMode === "auto" ? "think" : requestedMode;
+    const meta = CORE_ROUTING_MODES.find((m) => m.id === resolvedMode) ?? CORE_ROUTING_MODES[2];
     if (found?.optionalEscalationOnly && !allowRestricted) {
       warnings.push(
-        `Pinned model ${found.id} carries ${found.licenseName} (restricted) and high API cost; confirm allowRestricted to invoke.`,
+        `Pinned model ${found.id} carries ${found.licenseName} (restricted) and higher output cost; confirm allowRestricted to invoke.`,
       );
     }
     return {
       requestedMode,
       resolvedMode,
       primaryModel: params.pinnedModel,
-      fallbackModels: CORE_ROUTING_MODES.find((m) => m.id === resolvedMode)?.fallbacks.filter(
-        (m) => m !== params.pinnedModel,
-      ) ?? ["Qwen/Qwen4-35B-A3B"],
+      fallbackModels: meta.fallbacks.filter((m) => m !== params.pinnedModel),
+      temperature: meta.temperature,
+      maxTokens: meta.maxTokens,
+      intendedTools: meta.intendedTools,
+      specialistPrefix: meta.specialistPrefix,
       licenseName: found?.licenseName ?? "Apache 2.0",
       licenseClass: found?.licenseClass ?? "permissive_open_weight",
       complexityScore: 0.5,
@@ -254,7 +348,7 @@ export function routeWithSarisaCore(params: {
       "Low-Cost / Permissive Policy redirected Expert mode from restricted Kimi K3.1 Pro to Apache 2.0 Qwen4-35B-A3B.",
     );
     primary = "Qwen/Qwen4-35B-A3B";
-    fallbacks = ["deepseek-ai/DeepSeek-V4.1-Flash-1214", "deepseek-ai/DeepSeek-R1"];
+    fallbacks = ["deepseek-ai/DeepSeek-V4.1-Flash-1214", "deepseek-ai/DeepSeek-R1-0528"];
   }
 
   const spec = lookupModel(primary);
@@ -263,6 +357,10 @@ export function routeWithSarisaCore(params: {
     resolvedMode,
     primaryModel: primary,
     fallbackModels: fallbacks,
+    temperature: meta.temperature,
+    maxTokens: meta.maxTokens,
+    intendedTools: meta.intendedTools,
+    specialistPrefix: meta.specialistPrefix,
     licenseName: spec?.licenseName ?? "Apache 2.0",
     licenseClass: spec?.licenseClass ?? "permissive_open_weight",
     complexityScore: complexity,

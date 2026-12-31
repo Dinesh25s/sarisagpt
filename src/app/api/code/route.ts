@@ -27,10 +27,14 @@ export async function GET(req: NextRequest) {
   const action = req.nextUrl.searchParams.get("action") || "tree";
   const filePath = req.nextUrl.searchParams.get("path") || "";
 
-  const py = await queryPythonBackend<Record<string, unknown>>(
+  const pyEndpoint =
     action === "read"
       ? `/v1/code/read?path=${encodeURIComponent(filePath)}`
-      : "/v1/code/tree",
+      : action === "git"
+        ? "/v1/code/git"
+        : "/v1/code/tree";
+  const py = await queryPythonBackend<Record<string, unknown>>(
+    pyEndpoint,
     undefined,
     2500,
   );
@@ -39,6 +43,15 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    if (action === "git") {
+      return NextResponse.json({
+        engine: "nextjs-readonly-explorer",
+        is_git_repo: false,
+        branch: "offline",
+        status_lines: [],
+        recent_commits: [],
+      });
+    }
     if (action === "read" && filePath) {
       const target = resolveSafeRepoPath(filePath);
       const content = await fs.readFile(target, "utf-8");
@@ -84,18 +97,97 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
-      action?: "diff" | "validate" | "run_sandbox";
+      action?: "diff" | "validate" | "run_sandbox" | "agent_loop" | "git_branch" | "git_commit";
       path?: string;
       oldContent?: string;
       newContent?: string;
       commandKey?: string;
+      goal?: string;
+      revisions?: string[];
+      branchName?: string;
+      commitMessage?: string;
+      paths?: string[];
+      humanApproved?: boolean;
     };
 
+    if (body.action === "git_branch" || body.action === "git_commit") {
+      if (!body.humanApproved) {
+        return NextResponse.json(
+          { error: "Explicit human approval is required for repository git write actions." },
+          { status: 403 },
+        );
+      }
+      if (body.action === "git_branch") {
+        const py = await queryPythonBackend<Record<string, unknown>>(
+          "/v1/code/git/branch",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              branch_name: body.branchName || "",
+              human_approved: true,
+            }),
+          },
+          8000,
+        );
+        if (py.ok) {
+          return NextResponse.json({ engine: "python-code-sandbox", ...py.data });
+        }
+        return NextResponse.json({ error: py.reason }, { status: 503 });
+      }
+      const py = await queryPythonBackend<Record<string, unknown>>(
+        "/v1/code/git/commit",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            message: body.commitMessage || "",
+            paths: Array.isArray(body.paths) ? body.paths : [],
+            human_approved: true,
+          }),
+        },
+        8000,
+      );
+      if (py.ok) {
+        return NextResponse.json({ engine: "python-code-sandbox", ...py.data });
+      }
+      return NextResponse.json({ error: py.reason }, { status: 503 });
+    }
+
+    if (body.action === "agent_loop") {
+      const pyLoop = await queryPythonBackend<Record<string, unknown>>(
+        "/v1/code/loop",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            goal: body.goal || "Synthesize and verify module",
+            filename: body.path || "solution.py",
+            revisions: body.revisions || (body.newContent ? [body.newContent] : []),
+            command_key: body.commandKey || "python_syntax",
+          }),
+        },
+        20_000,
+      );
+      if (pyLoop.ok) {
+        return NextResponse.json({ engine: "python-code-sandbox", ...pyLoop.data });
+      }
+      return NextResponse.json(
+        { error: "Autonomous sandbox loop requires connected Python worker (SARISA_API_URL)." },
+        { status: 503 },
+      );
+    }
+
     if (body.action === "run_sandbox") {
+      const cmdKey = body.commandKey || "pytest";
+      const targetArg = cmdKey === "python_syntax" || cmdKey === "gpp_syntax" || cmdKey === "ruff" ? body.path || null : null;
       const py = await queryPythonBackend<Record<string, unknown>>(
         "/v1/code/run",
-        { method: "POST", body: JSON.stringify(body) },
-        15_000,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            command_key: cmdKey,
+            target_arg: targetArg,
+          }),
+        },
+        25_000,
       );
       if (py.ok) {
         return NextResponse.json({ engine: "python-code-sandbox", ...py.data });

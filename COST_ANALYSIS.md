@@ -16,13 +16,19 @@ Keep SarisaGPT affordable for an independent robotics founder/researcher in Indi
 | **Browser WebGPU Local Compute** | ₹0 | ₹0 | Offloads drafts, embeddings (`all-MiniLM-L6-v2`), OCR (`Tesseract.js`), TTS (`Kokoro-82M`) |
 | **Total Estimated Monthly Cost** | **~₹1,700 – ₹2,210/mo** | **~₹3,800/mo** | Safely inside ₹2,000–₹5,000 target |
 
-## 2. Token Economics With Verified Models (Illustrative 10M Input / 2M Output Monthly Workload)
-- **All-Kimi-K3.1-Pro (Unrouted Anti-Pattern):** ~$30 in + $30 out = **$60/mo (~₹5,100)** just on tokens (blows budget).
-- **Sarisa Core Intelligent Routing (60% Gemma-4 / DeepSeek-Flash + 35% Qwen4-35B-A3B + 5% Local WebGPU + Prompt Caching):**
-  - 6M cached/flash tokens on DeepSeek V4.1 Flash & Gemma 4 (~$0.05–$0.34/M) + 3.5M Qwen4-35B-A3B tokens (~$0.15–$0.60/M) + 0.5M WebGPU ($0) = **~$4–$10/month (~₹340–₹850/month)** for heavy active R&D!
+## 2. Modeled Token Economics (Verified Dec 31, 2026 OpenRouter Prices)
+> Disclaimer: Below figures are modeled traffic estimates (`1 USD = ₹85.00`); actual spend depends on prompt/cache workload and provider availability, tracked per request in [`UsageLedger`](sarisa/observability/ledger.py) with `SARISA_MAX_COST_PER_REQUEST_USD` caps.
+
+| Model | License | Input / 1M | Output / 1M | Modeled 10M In + 2M Out Uncached Monthly Est. |
+|---|---|---|---|---|
+| `qwen/qwen4-35b-a3b` | Apache 2.0 | `$0.02` | `$0.15` | `$0.50` (**~₹42.50**) |
+| `google/gemma-4-26b-a4b-it` | Apache 2.0 | `$0.0455` | `$0.221` | `$0.897` (**~₹76.25**) |
+| `deepseek/deepseek-v4.1-flash-1214` | MIT | `$0.15` | `$0.60` | `$2.70` (**~₹229.50**) |
+| `moonshotai/kimi-k3.1-pro` (Restricted) | Custom License | `$0.30` | `$8.00` | `$19.00` (~₹1,615 — blocked in low-cost auto mode) |
+| Mixed Zero-Idle Routing (60% Qwen4/Gemma + 35% DeepSeek Flash + 5% Local WebGPU) | Mixed Permissive | — | — | **~$1.40 / month (~₹119/month) API tokens** |
 
 ## 3. Built-In Cost Protection Controls
 1. **Default Budget Caps:** `SARISA_DAILY_BUDGET_INR=150`, `SARISA_MONTHLY_BUDGET_INR=3500`, `SARISA_MAX_COST_PER_REQUEST_USD=0.10`.
-2. **Low-Cost Mode (`SARISA_LOW_COST_MODE=true`):** Prevents automatic escalation to restricted high-cost models (`Kimi-K3.1-Pro`) unless explicitly chosen by the user.
-3. **Deterministic Offloading:** Equations, unit conversions, EKF updates, matrix operations, and BM25+Vector retrieval execute natively in Python/TS without spending LLM output tokens on arithmetic.
-4. **Prompt Caching & Context Pruning:** Stable robotics system prompts & RAG headers reuse KV cache (`$0.003/1M` on DeepSeek V4.1 Flash).
+2. **Low-Cost Mode (`SARISA_LOW_COST_MODE=true`):** Prevents automatic escalation to restricted high-cost models (`Kimi-K3.1-Pro`) unless explicitly enabled (`allowRestricted=true`).
+3. **Deterministic Offloading:** Equations, unit conversions, EKF updates, matrix operations, and BM25+Vector retrieval execute natively in Python/TS without spending LLM tokens on arithmetic.
+4. **Zero-Idle-GPU Architecture:** Uses serverless SSR + lightweight CPU backend + client WebGPU (`Qwen3.5-4B`, `SmolLM2-360M`), incurring ₹0 GPU idle charges.

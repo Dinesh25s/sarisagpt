@@ -190,7 +190,7 @@ export default function SarisaGptWorkspace() {
     {
       id: "welcome",
       role: "assistant",
-      modelLabel: "Sarisa Core v2.0 (11-Mode Laboratory)",
+      modelLabel: "Sarisa Core v2.1 (11-Mode Laboratory)",
       content:
         "### SARISAGPT Laboratory Ready\n\nI route tasks across **Sarisa Core (11 modes)**, run real scholarly discovery (**arXiv / OpenAlex / Crossref / Semantic Scholar**), compute symbolic & numerical **Math / Physics / 9-State Joseph EKF drone simulations**, parse **PDF & schematic OCR into Hybrid RAG**, and speak through your customizable **Jarvis Voice Studio**.\n\nTry the quick prompts below or explore **Deep Research**, **Mathematics**, **Physics**, **Robotics Lab (EKF)**, **Coding Workspace**, and **SarisaBench** in the left rail.",
     },
@@ -239,12 +239,20 @@ export default function SarisaGptWorkspace() {
   const [uploadError, setUploadError] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Telemetry Bay state
+  // Telemetry & Projects state
   const [bayVehicle, setBayVehicle] = useState<BayVehicleMode>("multirotor");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [projectsList, setProjectsList] = useState<
+    Array<{ id: string; name: string; pinnedModel: string | null }>
+  >([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>("");
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const staticCorpus = useMemo(() => getStaticKnowledgeCorpus(), []);
+  const activeProject = useMemo(
+    () => projectsList.find((p) => p.id === selectedProjectId) ?? null,
+    [projectsList, selectedProjectId],
+  );
 
   // Theme sync
   useEffect(() => {
@@ -259,13 +267,21 @@ export default function SarisaGptWorkspace() {
     setAllOcrChunks(store.chunks);
   }, []);
 
-  // Initial capability probe
+  // Initial capability & project probe
   useEffect(() => {
     void detectWebGpuSupport().then(setWebGpuReady);
     void refreshOcrStore();
     void fetch("/api/gateway")
       .then((r) => r.json())
       .then((d: { pythonWorkerConnected?: boolean }) => setPythonConnected(Boolean(d.pythonWorkerConnected)))
+      .catch(() => {});
+    void fetch("/api/projects")
+      .then((r) => r.json())
+      .then((d: { projects?: Array<{ id: string; name: string; pinnedModel: string | null }> }) => {
+        if (Array.isArray(d.projects)) {
+          setProjectsList(d.projects);
+        }
+      })
       .catch(() => {});
   }, [refreshOcrStore]);
 
@@ -311,6 +327,17 @@ export default function SarisaGptWorkspace() {
         }
         const versionedChunks = stampedChunks.map((c) => ({ ...c, version: dedup.assignedVersion }));
         await saveOcrDocument(res.doc, versionedChunks);
+        void fetch("/api/rag", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "ingest",
+            filename: file.name,
+            collection: ragCollection,
+            sizeBytes: file.size,
+            pages: res.chunks.map((c) => ({ page: c.page, text: c.text })),
+          }),
+        }).catch(() => undefined);
         await refreshOcrStore();
         setOcrProgress(null);
       } catch (err) {
@@ -321,6 +348,7 @@ export default function SarisaGptWorkspace() {
 
   const handleDeleteOcrDoc = async (docId: string) => {
     await deleteOcrDocument(docId);
+    void fetch(`/api/rag?docId=${encodeURIComponent(docId)}`, { method: "DELETE" }).catch(() => undefined);
     await refreshOcrStore();
   };
 
@@ -458,37 +486,133 @@ export default function SarisaGptWorkspace() {
             messages: nextHistory.slice(-10).map((m) => ({ role: m.role, content: m.content })),
             mode: activeMode,
             routingMode: activeRouting,
+            pinnedModel: activeProject?.pinnedModel ?? undefined,
             provider: backend === "instant" ? "auto" : cloudProvider,
             model: backend === "cloud" ? cloudModel : undefined,
             apiKey: backend === "cloud" && apiKey.trim() ? apiKey.trim() : undefined,
             allowRestricted,
             ocrChunks: allOcrChunks.slice(0, 40),
+            stream: true,
           }),
         });
-        const data = (await res.json()) as {
-          reply?: string;
-          modelUsed?: string;
-          routingDecision?: CoreRoutingDecision;
-          reasoningTrace?: ObservableStepSummary[];
-          toolResults?: ToolExecutionResult[];
-          citations?: RankedSearchResult[];
-        };
 
-        const finalText =
-          data.reply ||
-          synthesizeZeroWaitReply({ query: promptText, mode: activeMode, toolResults: preToolResults }).reply;
-        const botMsg: ChatMessage = {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          modelLabel: data.modelUsed || "Sarisa Core Deterministic",
-          content: finalText,
-          routingDecision: data.routingDecision,
-          reasoningTrace: data.reasoningTrace,
-          toolResults: data.toolResults || preToolResults,
-          citations: data.citations,
-        };
-        setMessages((prev) => [...prev, botMsg]);
-        if (autoSpeak) void speakReply(finalText);
+        const ctype = res.headers.get("content-type") || "";
+        if (ctype.includes("text/event-stream") && res.body) {
+          const msgId = `a-${Date.now()}`;
+          let streamedText = "";
+          let donePayload: {
+            reply?: string;
+            modelUsed?: string;
+            routingDecision?: CoreRoutingDecision;
+            reasoningTrace?: ObservableStepSummary[];
+            toolResults?: ToolExecutionResult[];
+            citations?: RankedSearchResult[];
+          } = {};
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: msgId,
+              role: "assistant",
+              modelLabel: "Sarisa Core Streaming...",
+              content: "",
+              toolResults: preToolResults,
+            },
+          ]);
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let currentEvent = "message";
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+            for (const rawLine of lines) {
+              const line = rawLine.trimEnd();
+              if (line.startsWith("event:")) {
+                currentEvent = line.slice(6).trim();
+              } else if (line.startsWith("data:")) {
+                const jsonStr = line.slice(5).trim();
+                if (!jsonStr) continue;
+                try {
+                  const evt = JSON.parse(jsonStr) as Record<string, unknown>;
+                  if (currentEvent === "meta") {
+                    setMessages((prev) =>
+                      prev.map((m) =>
+                        m.id === msgId
+                          ? {
+                              ...m,
+                              modelLabel: String(evt.modelUsed || m.modelLabel),
+                              routingDecision: (evt.routingDecision as CoreRoutingDecision) ?? m.routingDecision,
+                              toolResults: (evt.toolResults as ToolExecutionResult[]) ?? m.toolResults,
+                            }
+                          : m,
+                      ),
+                    );
+                  } else if (currentEvent === "token") {
+                    streamedText += String(evt.delta || "");
+                    setMessages((prev) =>
+                      prev.map((m) => (m.id === msgId ? { ...m, content: streamedText } : m)),
+                    );
+                  } else if (currentEvent === "done") {
+                    donePayload = evt as typeof donePayload;
+                  }
+                } catch {
+                  continue;
+                }
+              }
+            }
+          }
+
+          const finalText =
+            donePayload.reply ||
+            streamedText ||
+            synthesizeZeroWaitReply({ query: promptText, mode: activeMode, toolResults: preToolResults }).reply;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === msgId
+                ? {
+                    ...m,
+                    modelLabel: donePayload.modelUsed || m.modelLabel || "Sarisa Core",
+                    content: finalText,
+                    routingDecision: donePayload.routingDecision ?? m.routingDecision,
+                    reasoningTrace: donePayload.reasoningTrace ?? m.reasoningTrace,
+                    toolResults: donePayload.toolResults || m.toolResults || preToolResults,
+                    citations: donePayload.citations ?? m.citations,
+                  }
+                : m,
+            ),
+          );
+          if (autoSpeak) void speakReply(finalText);
+        } else {
+          const data = (await res.json()) as {
+            reply?: string;
+            modelUsed?: string;
+            routingDecision?: CoreRoutingDecision;
+            reasoningTrace?: ObservableStepSummary[];
+            toolResults?: ToolExecutionResult[];
+            citations?: RankedSearchResult[];
+          };
+
+          const finalText =
+            data.reply ||
+            synthesizeZeroWaitReply({ query: promptText, mode: activeMode, toolResults: preToolResults }).reply;
+          const botMsg: ChatMessage = {
+            id: `a-${Date.now()}`,
+            role: "assistant",
+            modelLabel: data.modelUsed || "Sarisa Core Deterministic",
+            content: finalText,
+            routingDecision: data.routingDecision,
+            reasoningTrace: data.reasoningTrace,
+            toolResults: data.toolResults || preToolResults,
+            citations: data.citations,
+          };
+          setMessages((prev) => [...prev, botMsg]);
+          if (autoSpeak) void speakReply(finalText);
+        }
       }
     } catch {
       const planned = selectToolsForPrompt(promptText, activeMode, allOcrChunks);
@@ -525,7 +649,7 @@ export default function SarisaGptWorkspace() {
             </div>
             <div>
               <div className="font-display text-sm font-bold tracking-tight">SARISAGPT</div>
-              <div className="text-[10px] font-mono text-[var(--text-muted)]">v2.0 Research Lab</div>
+              <div className="text-[10px] font-mono text-[var(--text-muted)]">v2.1 Research Lab</div>
             </div>
           </div>
           <button
@@ -823,6 +947,28 @@ export default function SarisaGptWorkspace() {
                       <option value="cloud">Engine: Explicit Cloud LLM</option>
                       <option value="webgpu">Engine: Browser WebGPU ({webGpuLoadedId ? "Ready" : "Load Required"})</option>
                     </select>
+
+                    {projectsList.length > 0 && (
+                      <select
+                        value={selectedProjectId}
+                        onChange={(e) => setSelectedProjectId(e.target.value)}
+                        className="sr-panel-strong rounded-lg px-2.5 py-1.5 text-xs"
+                        aria-label="Active workspace project"
+                      >
+                        <option value="">Project: Unassigned</option>
+                        {projectsList.map((proj) => (
+                          <option key={proj.id} value={proj.id}>
+                            {proj.name}{proj.pinnedModel ? ` [Pin: ${proj.pinnedModel.split("/").pop()}]` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {activeProject?.pinnedModel && (
+                      <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 font-mono text-[10px] text-[var(--accent-cyan)]">
+                        Pinned: {activeProject.pinnedModel}
+                      </span>
+                    )}
                   </div>
 
                   <button

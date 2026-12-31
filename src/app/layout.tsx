@@ -21,7 +21,7 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://sarisagpt.amplifyapp.com";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://sarisagpt.amplify.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

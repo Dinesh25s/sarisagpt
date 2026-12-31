@@ -26,12 +26,18 @@ services:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.api
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: postgresql+asyncpg://sarisa:${POSTGRES_PASSWORD:-sarisa_dev_only}@postgres:5432/sarisagpt
       REDIS_URL: redis://redis:6379/0
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8000/ready\")'"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,8 +52,14 @@ services:
       SARISA_API_URL: http://api:8000
     ports:
       - "43128:43128"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e 'fetch(\"http://127.0.0.1:43128/api/health\").then(r=>{if(!r.ok)process.exit(1)})'"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:
