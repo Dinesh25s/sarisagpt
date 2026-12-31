@@ -22,6 +22,9 @@ describe("SARISAGPT Knowledge Corpus & Hybrid RAG", () => {
     expect(corpus.some((c) => c.id === "freelance-precision-landing")).toBe(true);
     expect(corpus.some((c) => c.id === "uas-uas-common-core")).toBe(true);
     expect(corpus.some((c) => c.id === "stack-nav2")).toBe(true);
+    const labChunks = corpus.filter((c) => c.category === "lab_recipe");
+    expect(labChunks.length).toBeGreaterThan(0);
+    expect(labChunks.every((c) => !c.text.includes("[object Object]"))).toBe(true);
   });
 
   it("chunks OCR documents and retrieves page-cited chunks via Hybrid RAG", () => {
