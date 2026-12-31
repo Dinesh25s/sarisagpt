@@ -18,7 +18,7 @@
 | Alias | Exact ID | License | Context | Runtime | Pricing / Role |
 |---|---|---|---|---|---|
 | **DeepSeek R1 0528** | `deepseek-ai/DeepSeek-R1-0528` (`deepseek/deepseek-r1-0528`) | MIT | 163,840 | OpenRouter / HF Router | $0.50 in / $2.15 out · Heavy verification fallback |
-| **Qwen 2.5 Coder 32B** | `Qwen/Qwen2.5-Coder-32B-Instruct` | Apache 2.0 | 131,072 | HF / OpenRouter / vLLM | $0.12 in / $0.30 out · Secondary coding fallback |
+| **Qwen 2.5 Coder 32B** | `Qwen/Qwen2.5-Coder-32B-Instruct` (`qwen/qwen-2.5-coder-32b-instruct`) | Apache 2.0 | 32,768 | OpenRouter / HF / vLLM | $0.66 in / $1.00 out (`tools=False` on OpenRouter) · Secondary coding fallback |
 | **Llama 3.3 70B** | `meta-llama/Llama-3.3-70B-Instruct` (`llama-3.3-70b-versatile`) | Llama 3.3 Community | 131,072 | Groq LPU | $0.59 in / $0.79 out · Fast LPU tool calling |
 | **WebGPU Qwen 3.5 4B** | `Qwen3.5-4B-q4f16_1-MLC` | Apache 2.0 | 32,768 | Browser WebGPU (`shader-f16`) | $0 · Client-private `Local/Private` desktop tier |
 | **WebGPU Qwen 2.5 3B** | `Qwen2.5-3B-Instruct-q4f16_1-MLC` | Apache 2.0 | 32,768 | Browser WebGPU (`shader-f16`) | $0 · Lightweight laptop `Local/Private` |

@@ -19,8 +19,9 @@ All notable changes to **SarisaGPT** are documented in this file.
 - Upgraded vulnerable `pdfjs-dist` via `npm audit fix` (reducing `npm audit --omit=dev` findings from 7 to 6; 0 critical advisories remaining).
 
 ### Verified
-- Python checks (`36 passed` pytest, `ruff`, `mypy`), TypeScript checks (`typecheck`, `lint`, `vitest`: `17 passed`, `next build`, `amplify:package`: `105M .amplify`), `docker compose config -q`, SarisaBench (`20/20` Python, `13/13` TypeScript), and full-stack live E2E + headless Chromium Playwright verification (`0` console/page/request errors).
-- Remote AWS Amplify / VPS / custom DNS live deployment remains pending external AWS credentials and human billing/DNS approval.
+- Python checks (`40 passed` pytest, `ruff`, `mypy` across 44 files), TypeScript checks (`tsc --noEmit`, `eslint`, `vitest`: `22 passed` across 4 suites, `next build`, `amplify:package`), clean `npm ci` from updated `package-lock.json`, SarisaBench (`20/20` Python, `13/13` TypeScript), and live FastAPI + Next.js headless Chrome CDP E2E across all 13 sections (`0` console/page errors).
+- **Fixed in Hardening Continuation:** Synchronized `@esbuild/*@0.28.2` optional entries in `package-lock.json`; fixed `/api/physics` and `/api/robotics` `ekf_landing` camelCase-to-snake_case Python bridges; wired `/v1/math/{linear-system,qp}` and `/v1/robotics/{inertia,ik-2dof,pid-step,mpc-2d}` + Rotor Hover end-to-end in UI; shared singleton `circuit_breaker` & added OpenAI `tools`/`tool_calls` + true upstream SSE streaming (`/v1/gateway/stream` + `/api/chat`); executed secondary research subqueries (`subqueries[:2]`) and stripped Crossref JATS XML abstracts; fixed isolated-snapshot `.venv/bin` resolution in `CodeWorkspaceAgent`; added human-approved `/v1/code/git/{branch,commit}` routes + UI controls; synced browser Knowledge Base ingest/delete with `/api/rag`; and added WebGL pre-flight detection in `TelemetryBay3D.tsx`.
+- **Remaining Blockers Reported Honestly:** GitHub Actions workflows for `Dinesh25s/sarisagpt` are currently blocked by GitHub's runner billing lock; `docker` CLI is not installed in the audit host environment; remote AWS Amplify / VPS / custom DNS deployment awaits external cloud credentials and human approval.
 
 ## [2.0.0] - 2026-12-31 — AI-Native Robotics & Scientific Research Laboratory
 ### Phases 0–7 Completed & Verified

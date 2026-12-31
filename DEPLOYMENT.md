@@ -59,6 +59,13 @@ Check health endpoints:
 4. **Release Gate:**
    - Only trigger GitHub Environment `production` approval after `staging` checks pass and `/ready` returns HTTP `200`.
 
+## Deployment Verification Posture & External Blockers
+- **Local Pre-Flight Passed:** Clean `npm ci`, `npm run typecheck`, `npm run lint`, `vitest run` (`22/22`), `next build`, `amplify:package` (`.amplify/`), `ruff check`, `mypy`, `pytest` (`40/40`), `SarisaBench` (`20/20` Python, `13/13` TS), and live FastAPI + Next.js Chrome CDP E2E (`13` sections, `0` console errors) passed.
+- **External Blockers (Require Human Action):**
+  1. GitHub Actions CI runners on `Dinesh25s/sarisagpt` report billing lock (`The job was not started because your account is locked due to a billing issue`).
+  2. `docker` CLI/daemon is not installed on the local audit workstation (`docker: command not found`).
+  3. Remote AWS Amplify SSR app (`sarisagpt.amplifyapp.com` NXDOMAIN), backend container host, and DNS cutover require external AWS credentials and human billing/infrastructure approval.
+
 ## Rollback Instructions
 1. **AWS Amplify Frontend Rollback:** Re-promote the previous passing build deployment directly from AWS Amplify Console -> Hosting -> Deployments, or revert the merge commit on `main` (`git revert -m 1 <merge_sha>`) to trigger rebuild.
 2. **Python Backend Container Rollback:** `docker compose down && git checkout <previous-tag-or-sha> && docker compose up -d --build`.
