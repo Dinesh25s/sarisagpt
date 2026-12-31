@@ -16,9 +16,10 @@ describe("SarisaGPT v2.0 Core & Laboratory Verification", () => {
 
   it("executes all SarisaBench domain suites with 100% pass rate", () => {
     const report = runTypeScriptSarisaBench();
-    expect(report.totalCases).toBeGreaterThanOrEqual(8);
+    expect(report.totalCases).toBeGreaterThanOrEqual(13);
     expect(report.passedCases).toBe(report.totalCases);
     expect(report.passRatePct).toBe(100);
+    expect(report.byDomain.safety?.passed).toBeGreaterThanOrEqual(1);
   });
 
   it("verifies Flagship EKF drone precision landing RMSE outperforms raw GPS & complementary filter", () => {

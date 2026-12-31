@@ -8,9 +8,12 @@ from sarisa.verification.dataset_exporter import export_verified_traces_jsonl
 
 def test_sarisabench_executable_suite() -> None:
     report = run_sarisabench()
-    assert report.total_cases >= 10
+    assert report.total_cases >= 18
     assert report.passed_cases == report.total_cases
     assert report.pass_rate_pct == 100.0
+    assert len(report.comparative_routes) == 11
+    assert "safety" in report.by_domain
+    assert "reliability" in report.by_domain
 
 
 def test_opt_in_dataset_exporter_and_redaction() -> None:
