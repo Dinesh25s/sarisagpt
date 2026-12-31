@@ -19,6 +19,12 @@ self.onmessage = async ({ data }) => {
     );
     const result = await model(data.samples, {
       language: data.language,
+      ...(hosted && data.language === "hi" ? {
+        is_multilingual: true,
+        lang_to_id: { "<|hi|>": 50276 },
+        task_to_id: { transcribe: 50359 },
+        no_timestamps_token_id: 50363,
+      } : {}),
       task: "transcribe",
       max_new_tokens: 405,
     });
