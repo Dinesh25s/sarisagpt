@@ -9,6 +9,7 @@ COPY api ./api
 COPY workers ./workers
 COPY benchmarks ./benchmarks
 COPY infrastructure ./infrastructure
+COPY scripts ./scripts
 COPY pyproject.toml .
 
 ENV ALLOW_PHYSICAL_HARDWARE_CONTROL=false

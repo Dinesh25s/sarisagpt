@@ -27,4 +27,41 @@ Check health endpoints:
 ## AWS Amplify Build Configuration
 - Build spec: `amplify.yml` (runs `npm ci`, `npm run build`).
 - Gen 3 compute adapter: `amplify.jsonc` (`npm run amplify:package`).
-- Required Amplify environment variables (optional unless cloud APIs desired): `OPENROUTER_API_KEY`, `HF_TOKEN`, `GROQ_API_KEY`, `SARISA_API_URL`, `SARISA_DAILY_BUDGET_INR`, `SARISA_MONTHLY_BUDGET_INR`.
+- Bundle guard verification: `.amplify/` must stay strictly `< 512 MB` (measured: `105 MB`).
+
+## Environment Variable Checklist
+| Variable | Scope | Required | Default / Safe Posture |
+|---|---|---|---|
+| `NEXT_PUBLIC_SITE_URL` | Frontend / Amplify | Yes (prod) | `https://sarisagpt.amplifyapp.com` |
+| `SARISA_API_URL` | Frontend SSR bridge | Hybrid mode | Empty in Amplify standalone; `http://<backend>:8000` in hybrid |
+| `SARISA_INTERNAL_API_KEY` | SSR <-> FastAPI header | Recommended (hybrid) | Secret token enforced via `x-sarisa-internal-key` when set |
+| `SARISA_CORS_ORIGINS` | FastAPI CORS | Hybrid | Comma-separated origin allowlist (no wildcard `*`) |
+| `SARISA_RATE_LIMIT_RPM` | FastAPI middleware | No | `120` req/min per IP |
+| `DATABASE_URL` | Python API | Hybrid | `sqlite:///./sarisagpt_lab.db` fallback or `postgresql+psycopg2://...` / `asyncpg` |
+| `OPENROUTER_API_KEY` / `HF_TOKEN` / `GROQ_API_KEY` | Inference Gateway | Optional | Server-side only; zero-cost local WebGPU works without keys |
+| `SARISA_DAILY_BUDGET_INR` / `SARISA_MONTHLY_BUDGET_INR` | Cost guardrails | No | `150` / `3500` INR; `SARISA_LOW_COST_MODE=true` |
+| `ALLOW_PHYSICAL_HARDWARE_CONTROL` | Safety interlock | **Critical** | `false` (must stay `false` in web deployments) |
+| `REQUIRE_HUMAN_ACTUATION_APPROVAL` | Safety interlock | **Critical** | `true` |
+
+## Deployment Runbook
+1. **Pre-Flight Quality Gate:**
+   - Run `.venv/bin/pytest tests/python`, `.venv/bin/ruff check`, `.venv/bin/mypy`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run amplify:package`.
+2. **Database Backup & Migrations (Backend Host):**
+   - SQLite snapshot: `.venv/bin/python scripts/backup_restore_db.py backup --db-url "$DATABASE_URL" --output-dir ./artifacts/backups`
+   - Postgres snapshot: `pg_dump "$DATABASE_URL" > sarisagpt_$(date +%Y%m%d).sql`
+   - Apply schema: `.venv/bin/alembic upgrade head`
+3. **Start / Update Services & Smoke Checks:**
+   - Local full stack: `docker compose up -d --build` (or `uvicorn api.main:app` + `npm run start`).
+   - Verify Backend Liveness & DB Readiness:
+     - `curl -sf http://127.0.0.1:8000/health` (`actuation_locked: true`)
+     - `curl -sf http://127.0.0.1:8000/ready` (`ready: true, database_connected: true`)
+     - `curl -sf http://127.0.0.1:43128/api/health` (`ok: true`)
+4. **Release Gate:**
+   - Only trigger GitHub Environment `production` approval after `staging` checks pass and `/ready` returns HTTP `200`.
+
+## Rollback Instructions
+1. **AWS Amplify Frontend Rollback:** Re-promote the previous passing build deployment directly from AWS Amplify Console -> Hosting -> Deployments, or revert the merge commit on `main` (`git revert -m 1 <merge_sha>`) to trigger rebuild.
+2. **Python Backend Container Rollback:** `docker compose down && git checkout <previous-tag-or-sha> && docker compose up -d --build`.
+3. **Database Recovery:**
+   - SQLite: `.venv/bin/python scripts/backup_restore_db.py restore --backup-file ./artifacts/backups/<snapshot>.db --db-url "$DATABASE_URL"`
+   - PostgreSQL: restore pre-migration `pg_dump` file and run `.venv/bin/alembic downgrade -1` if schema changed.
