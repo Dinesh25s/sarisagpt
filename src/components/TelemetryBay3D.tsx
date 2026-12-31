@@ -93,6 +93,14 @@ export default function TelemetryBay3D({ vehicle }: TelemetryBay3DProps) {
     let fallbackCleanup: (() => void) | null = null;
 
     try {
+      const probe = document.createElement("canvas");
+      const hasWebGl = Boolean(probe.getContext("webgl2") || probe.getContext("webgl"));
+      if (!hasWebGl) {
+        fallbackCleanup = render2DFallback(el, vehicle);
+        return () => {
+          if (fallbackCleanup) fallbackCleanup();
+        };
+      }
       const width = el.clientWidth || 320;
       const height = 210;
       const scene = new THREE.Scene();

@@ -97,14 +97,60 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
-      action?: "diff" | "validate" | "run_sandbox" | "agent_loop";
+      action?: "diff" | "validate" | "run_sandbox" | "agent_loop" | "git_branch" | "git_commit";
       path?: string;
       oldContent?: string;
       newContent?: string;
       commandKey?: string;
       goal?: string;
       revisions?: string[];
+      branchName?: string;
+      commitMessage?: string;
+      paths?: string[];
+      humanApproved?: boolean;
     };
+
+    if (body.action === "git_branch" || body.action === "git_commit") {
+      if (!body.humanApproved) {
+        return NextResponse.json(
+          { error: "Explicit human approval is required for repository git write actions." },
+          { status: 403 },
+        );
+      }
+      if (body.action === "git_branch") {
+        const py = await queryPythonBackend<Record<string, unknown>>(
+          "/v1/code/git/branch",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              branch_name: body.branchName || "",
+              human_approved: true,
+            }),
+          },
+          8000,
+        );
+        if (py.ok) {
+          return NextResponse.json({ engine: "python-code-sandbox", ...py.data });
+        }
+        return NextResponse.json({ error: py.reason }, { status: 503 });
+      }
+      const py = await queryPythonBackend<Record<string, unknown>>(
+        "/v1/code/git/commit",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            message: body.commitMessage || "",
+            paths: Array.isArray(body.paths) ? body.paths : [],
+            human_approved: true,
+          }),
+        },
+        8000,
+      );
+      if (py.ok) {
+        return NextResponse.json({ engine: "python-code-sandbox", ...py.data });
+      }
+      return NextResponse.json({ error: py.reason }, { status: 503 });
+    }
 
     if (body.action === "agent_loop") {
       const pyLoop = await queryPythonBackend<Record<string, unknown>>(
@@ -141,7 +187,7 @@ export async function POST(req: NextRequest) {
             target_arg: targetArg,
           }),
         },
-        15_000,
+        25_000,
       );
       if (py.ok) {
         return NextResponse.json({ engine: "python-code-sandbox", ...py.data });

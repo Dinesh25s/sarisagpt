@@ -16,7 +16,20 @@ from sarisa.observability.ledger import UsageLedger, get_usage_ledger
 
 class GatewayMessage(BaseModel):
     role: str
-    content: str
+    content: str = ""
+    name: str | None = None
+    tool_call_id: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
+
+    def to_openai_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {"role": self.role, "content": self.content}
+        if self.name is not None:
+            payload["name"] = self.name
+        if self.tool_call_id is not None:
+            payload["tool_call_id"] = self.tool_call_id
+        if self.tool_calls is not None:
+            payload["tool_calls"] = self.tool_calls
+        return payload
 
 
 class GatewayRequest(BaseModel):
@@ -33,6 +46,8 @@ class GatewayRequest(BaseModel):
     use_prompt_cache: bool = True
     allow_restricted_models: bool = False
     require_json: bool = False
+    tools: list[dict[str, Any]] | None = None
+    tool_choice: str | dict[str, Any] | None = None
     timeout_sec: float = 35.0
     max_retries: int = 1
 
@@ -40,6 +55,8 @@ class GatewayRequest(BaseModel):
 class GatewayResponse(BaseModel):
     content: str
     parsed_json: dict[str, Any] | list[Any] | None = None
+    tool_calls: list[dict[str, Any]] = Field(default_factory=list)
+    finish_reason: str = "stop"
     model_used: str
     provider_used: str
     fallback_chain_tried: list[str]
@@ -85,6 +102,16 @@ class CircuitBreaker:
         if (time.monotonic() - opened) >= self.cooldown_sec:
             return "half_open"
         return "open"
+
+    def snapshot(self) -> dict[str, dict[str, object]]:
+        keys = set(self._failures.keys()) | set(self._opened_at.keys())
+        return {
+            key: {
+                "status": self.status(key),
+                "failures": self._failures.get(key, 0),
+            }
+            for key in sorted(keys)
+        }
 
 
 class ModelGateway:
@@ -237,12 +264,21 @@ class ModelGateway:
                 try:
                     payload: dict[str, Any] = {
                         "model": target_model,
-                        "messages": [m.model_dump() for m in req.messages],
+                        "messages": [m.to_openai_dict() for m in req.messages],
                         "temperature": req.temperature,
                         "max_tokens": effective_max_toks,
                     }
                     if req.require_json:
                         payload["response_format"] = {"type": "json_object"}
+                    if req.tools:
+                        if spec.supports_tools:
+                            payload["tools"] = req.tools
+                            if req.tool_choice is not None:
+                                payload["tool_choice"] = req.tool_choice
+                        else:
+                            warnings.append(
+                                f"{spec.model_id} does not support native OpenAI tool calling; omitted tools."
+                            )
                     headers = {
                         "Authorization": f"Bearer {api_key}",
                         "Content-Type": "application/json",
@@ -258,8 +294,11 @@ class ModelGateway:
                     resp.raise_for_status()
                     data = resp.json()
                     latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-                    choice_msg = data.get("choices", [{}])[0].get("message", {})
-                    text = str(choice_msg.get("content", "")).strip()
+                    first_choice = (data.get("choices") or [{}])[0]
+                    choice_msg = first_choice.get("message") or {}
+                    text = str(choice_msg.get("content") or "").strip()
+                    tool_calls = list(choice_msg.get("tool_calls") or [])
+                    finish_reason = str(first_choice.get("finish_reason") or "stop")
 
                     parsed_json: dict[str, Any] | list[Any] | None = None
                     if req.require_json:
@@ -293,6 +332,8 @@ class ModelGateway:
                     return GatewayResponse(
                         content=text,
                         parsed_json=parsed_json,
+                        tool_calls=tool_calls,
+                        finish_reason=finish_reason,
                         model_used=spec.model_id,
                         provider_used=base_url,
                         fallback_chain_tried=tried,
@@ -324,9 +365,132 @@ class ModelGateway:
             warnings=warnings,
         )
 
-    async def stream_complete(self, req: GatewayRequest) -> AsyncIterator[str]:
-        """Yields streaming text chunks when upstream streaming succeeds, else yields complete fallback cleanly."""
+    async def stream_events(self, req: GatewayRequest) -> AsyncIterator[dict[str, Any]]:
+        """True OpenAI-compatible upstream SSE streaming with breaker, usage accounting & clean fallback."""
+        budget_ok, budget_reason = self.ledger.check_budget(self.settings)
+        if not budget_ok:
+            msg = (
+                f"Budget guardrail active: {budget_reason}. "
+                "Switched to deterministic offline engines & local WebGPU execution."
+            )
+            yield {"type": "delta", "delta": msg, "model": "deterministic-offline", "offline_fallback": True}
+            yield {"type": "done", "model": "deterministic-offline", "offline_fallback": True, "warnings": [budget_reason]}
+            return
+
+        candidates = [req.preferred_model, *[m for m in req.fallback_models if m != req.preferred_model]]
+        prompt_chars = sum(len(m.content) for m in req.messages)
+        warnings: list[str] = []
+
+        for model_id in candidates:
+            spec = MODEL_REGISTRY.get(model_id)
+            if not spec or (spec.optional_escalation_only and not req.allow_restricted_models) or spec.is_local_webgpu:
+                continue
+            effective_max_toks, cap_note = self.enforce_request_cost_cap(spec, prompt_chars, req.max_tokens)
+            if cap_note:
+                warnings.append(cap_note)
+            if effective_max_toks <= 0:
+                continue
+            endpoint = self._resolve_endpoint(spec)
+            if not endpoint:
+                continue
+            base_url, api_key, target_model = endpoint
+            if not self.breaker.allow_request(base_url):
+                warnings.append(f"Circuit breaker OPEN for `{base_url}`; skipping stream candidate.")
+                continue
+
+            payload: dict[str, Any] = {
+                "model": target_model,
+                "messages": [m.to_openai_dict() for m in req.messages],
+                "temperature": req.temperature,
+                "max_tokens": effective_max_toks,
+                "stream": True,
+            }
+            if req.tools and spec.supports_tools:
+                payload["tools"] = req.tools
+                if req.tool_choice is not None:
+                    payload["tool_choice"] = req.tool_choice
+
+            headers = {
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            }
+            t0 = time.perf_counter()
+            emitted_chars = 0
+            yielded_any = False
+            try:
+                async with (
+                    httpx.AsyncClient(timeout=req.timeout_sec) as client,
+                    client.stream("POST", f"{base_url}/chat/completions", headers=headers, json=payload) as resp,
+                ):
+                        if resp.status_code >= 500 or resp.status_code == 429:
+                            self.breaker.record_failure(base_url)
+                        resp.raise_for_status()
+                        async for raw_line in resp.aiter_lines():
+                            line = raw_line.strip()
+                            if not line.startswith("data:"):
+                                continue
+                            raw_data = line[5:].strip()
+                            if raw_data == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(raw_data)
+                            except json.JSONDecodeError:
+                                continue
+                            delta = ((chunk.get("choices") or [{}])[0].get("delta") or {}).get("content")
+                            if isinstance(delta, str) and delta:
+                                yielded_any = True
+                                emitted_chars += len(delta)
+                                yield {
+                                    "type": "delta",
+                                    "delta": delta,
+                                    "model": spec.model_id,
+                                    "offline_fallback": False,
+                                }
+                if yielded_any:
+                    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                    self.breaker.record_success(base_url)
+                    est_p = max(1, prompt_chars // 4)
+                    est_c = max(1, emitted_chars // 4)
+                    cost_usd, cost_inr = self.estimate_cost(spec, est_p, est_c, 0)
+                    self.ledger.record_usage(
+                        model_id=spec.model_id,
+                        provider=base_url,
+                        prompt_tokens=est_p,
+                        completion_tokens=est_c,
+                        cached_tokens=0,
+                        cost_usd=cost_usd,
+                        cost_inr=cost_inr,
+                        latency_ms=latency_ms,
+                    )
+                    yield {
+                        "type": "done",
+                        "model": spec.model_id,
+                        "provider": base_url,
+                        "offline_fallback": False,
+                        "estimated_cost_usd": cost_usd,
+                        "estimated_cost_inr": cost_inr,
+                        "warnings": warnings,
+                    }
+                    return
+            except Exception as exc:
+                self.breaker.record_failure(base_url)
+                warnings.append(f"Stream failed on {spec.model_id} ({type(exc).__name__}); falling back.")
+                if yielded_any:
+                    yield {"type": "done", "model": spec.model_id, "offline_fallback": False, "warnings": warnings}
+                    return
+
         res = await self.complete(req)
-        words = res.content.split(" ")
-        for idx, word in enumerate(words):
-            yield word + (" " if idx + 1 < len(words) else "")
+        yield {"type": "delta", "delta": res.content, "model": res.model_used, "offline_fallback": res.offline_fallback}
+        yield {
+            "type": "done",
+            "model": res.model_used,
+            "provider": res.provider_used,
+            "offline_fallback": res.offline_fallback,
+            "warnings": res.warnings,
+        }
+
+    async def stream_complete(self, req: GatewayRequest) -> AsyncIterator[str]:
+        """Yields live streamed text deltas from upstream SSE or clean deterministic fallback."""
+        async for ev in self.stream_events(req):
+            if ev.get("type") == "delta" and isinstance(ev.get("delta"), str):
+                yield str(ev["delta"])

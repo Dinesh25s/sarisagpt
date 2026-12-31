@@ -327,6 +327,17 @@ export default function SarisaGptWorkspace() {
         }
         const versionedChunks = stampedChunks.map((c) => ({ ...c, version: dedup.assignedVersion }));
         await saveOcrDocument(res.doc, versionedChunks);
+        void fetch("/api/rag", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "ingest",
+            filename: file.name,
+            collection: ragCollection,
+            sizeBytes: file.size,
+            pages: res.chunks.map((c) => ({ page: c.page, text: c.text })),
+          }),
+        }).catch(() => undefined);
         await refreshOcrStore();
         setOcrProgress(null);
       } catch (err) {
@@ -337,6 +348,7 @@ export default function SarisaGptWorkspace() {
 
   const handleDeleteOcrDoc = async (docId: string) => {
     await deleteOcrDocument(docId);
+    void fetch(`/api/rag?docId=${encodeURIComponent(docId)}`, { method: "DELETE" }).catch(() => undefined);
     await refreshOcrStore();
   };
 

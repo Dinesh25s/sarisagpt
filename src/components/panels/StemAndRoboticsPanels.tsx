@@ -39,6 +39,31 @@ export function MathematicsPanel() {
     notebookJson?: string;
   } | null>(null);
   const [error, setError] = useState("");
+  const [linResult, setLinResult] = useState<string>("");
+  const [matrixStr, setMatrixStr] = useState("[[4, 1], [1, 3]]");
+  const [vecStr, setVecStr] = useState("[1, 2]");
+
+  const runLinearOrQp = async (kind: "linear_system" | "qp") => {
+    setError("");
+    try {
+      const mat = JSON.parse(matrixStr) as number[][];
+      const vec = JSON.parse(vecStr) as number[];
+      const payload =
+        kind === "linear_system"
+          ? { action: "linear_system", aMatrix: mat, bVector: vec }
+          : { action: "qp", qMatrix: mat, cVector: vec, bounds: [[0, 1.5], [0, 2.0]] };
+      const res = await fetch("/api/math", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Solver error");
+      setLinResult(JSON.stringify(data, null, 2));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Invalid JSON matrix/vector input");
+    }
+  };
 
   const runMath = async () => {
     setError("");
@@ -193,6 +218,58 @@ export function MathematicsPanel() {
             ))}
           </div>
         )}
+
+        <div className="border-t border-[var(--border-subtle)] pt-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-bold">
+                Matrix Linear System (Ax = b) &amp; Box-Constrained Convex QP
+              </h3>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Solves linear systems (Ax = b) and convex quadratic programs (0.5 x&#7488; Q x + c&#7488; x) via SciPy/NumPy or deterministic TypeScript fallback.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => void runLinearOrQp("linear_system")}
+                className="sr-panel-strong rounded-lg px-3 py-1.5 text-xs font-medium hover:border-cyan-500/40"
+              >
+                Solve Ax = b
+              </button>
+              <button
+                type="button"
+                onClick={() => void runLinearOrQp("qp")}
+                className="sr-panel-strong rounded-lg px-3 py-1.5 text-xs font-medium hover:border-cyan-500/40"
+              >
+                Solve Convex QP
+              </button>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 text-xs">
+            <label className="space-y-1">
+              <span className="text-[var(--text-muted)]">Matrix A / Q (JSON 2D array)</span>
+              <input
+                value={matrixStr}
+                onChange={(e) => setMatrixStr(e.target.value)}
+                className="sr-panel-strong w-full rounded-lg px-2.5 py-1.5 font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[var(--text-muted)]">Vector b / c (JSON 1D array)</span>
+              <input
+                value={vecStr}
+                onChange={(e) => setVecStr(e.target.value)}
+                className="sr-panel-strong w-full rounded-lg px-2.5 py-1.5 font-mono"
+              />
+            </label>
+          </div>
+          {linResult && (
+            <pre className="max-h-40 overflow-auto rounded-xl bg-slate-950/90 p-3 font-mono text-[11px] text-cyan-300">
+              {linResult}
+            </pre>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -223,6 +300,7 @@ export function PhysicsPanel() {
     validityLimits?: string[];
     validity_limits?: string[];
   } | null>(null);
+  const [rotorOut, setRotorOut] = useState<string>("");
 
   const checkDim = async () => {
     const res = await fetch("/api/physics", {
@@ -247,6 +325,21 @@ export function PhysicsPanel() {
       }),
     });
     setOscData((await res.json()) as typeof oscData);
+  };
+
+  const runRotorHover = async () => {
+    const res = await fetch("/api/physics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "rotor_hover",
+        massKg: Number(massKg) || 2.5,
+        rotorCount: 4,
+        propDiameterM: 0.38,
+        rpm: 6500,
+      }),
+    });
+    setRotorOut(JSON.stringify(await res.json(), null, 2));
   };
 
   const times = oscData?.timeS || oscData?.time_s || [];
@@ -321,16 +414,28 @@ export function PhysicsPanel() {
               className="sr-panel-strong w-full rounded-lg px-2.5 py-1.5 font-mono"
             />
           </label>
-          <div className="flex items-end">
+          <div className="flex items-end gap-2">
             <button
               type="button"
               onClick={runOscillator}
-              className="w-full rounded-xl bg-[var(--accent-cyan)] px-4 py-2 text-xs font-semibold text-slate-950"
+              className="flex-1 rounded-xl bg-[var(--accent-cyan)] px-3 py-2 text-xs font-semibold text-slate-950"
             >
               Simulate RK4 ODE
             </button>
+            <button
+              type="button"
+              onClick={() => void runRotorHover()}
+              className="sr-panel-strong rounded-xl px-3 py-2 text-xs font-medium hover:border-cyan-500/40"
+            >
+              Rotor Hover
+            </button>
           </div>
         </div>
+        {rotorOut && (
+          <pre className="max-h-36 overflow-auto rounded-xl bg-slate-950/90 p-3 font-mono text-[11px] text-cyan-300">
+            {rotorOut}
+          </pre>
+        )}
       </div>
 
       {times.length > 0 && (
@@ -366,7 +471,25 @@ export function RoboticsEkfLabPanel() {
     `<robot name="sarisa_drone_arm">\n  <link name="base_link"/>\n  <link name="gimbal_link"/>\n  <joint name="gimbal_pitch" type="revolute">\n    <parent link="base_link"/>\n    <child link="gimbal_link"/>\n    <limit lower="-1.5" upper="0.2" effort="5" velocity="2.0"/>\n  </joint>\n</robot>`,
   );
   const [urdfOut, setUrdfOut] = useState<string>("");
+  const [solverOut, setSolverOut] = useState<string>("");
   const [loading, setLoading] = useState(false);
+
+  const runRoboticsSolver = async (subAction: "inertia" | "ik_2dof" | "pid_step" | "mpc_2d") => {
+    const res = await fetch("/api/robotics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        subAction === "inertia"
+          ? { action: "inertia", shape: "cylinder", massKg: 2.0, radiusM: 0.05, lengthM: 0.6, axis: "x" }
+          : subAction === "ik_2dof"
+            ? { action: "ik_2dof", l1M: 1.0, l2M: 0.8, targetXM: 1.1, targetYM: 0.7 }
+            : subAction === "pid_step"
+              ? { action: "pid_step", kp: 14.0, ki: 3.5, kd: 6.0 }
+              : { action: "mpc_2d", initialPos: 2.0, horizon: 14, uMax: 3.0 },
+      ),
+    });
+    setSolverOut(JSON.stringify(await res.json(), null, 2));
+  };
 
   const runEkf = async () => {
     setLoading(true);
@@ -590,8 +713,48 @@ export function RoboticsEkfLabPanel() {
           )}
         </div>
 
-        <div className="sr-panel rounded-2xl p-4">
+        <div className="sr-panel rounded-2xl p-4 space-y-3">
           <TelemetryBay3D vehicle="multirotor" />
+          <div className="border-t border-[var(--border-subtle)] pt-3 space-y-2">
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Kinematics, 3D Inertia &amp; Control Solvers
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void runRoboticsSolver("inertia")}
+                className="sr-panel-strong rounded-lg px-2.5 py-1.5 text-[11px] font-medium hover:border-cyan-500/40"
+              >
+                Axis-X Cylinder Inertia
+              </button>
+              <button
+                type="button"
+                onClick={() => void runRoboticsSolver("ik_2dof")}
+                className="sr-panel-strong rounded-lg px-2.5 py-1.5 text-[11px] font-medium hover:border-cyan-500/40"
+              >
+                2-DoF Planar IK
+              </button>
+              <button
+                type="button"
+                onClick={() => void runRoboticsSolver("pid_step")}
+                className="sr-panel-strong rounded-lg px-2.5 py-1.5 text-[11px] font-medium hover:border-cyan-500/40"
+              >
+                PID Step Response
+              </button>
+              <button
+                type="button"
+                onClick={() => void runRoboticsSolver("mpc_2d")}
+                className="sr-panel-strong rounded-lg px-2.5 py-1.5 text-[11px] font-medium hover:border-cyan-500/40"
+              >
+                Constrained 2D MPC
+              </button>
+            </div>
+            {solverOut && (
+              <pre className="max-h-36 overflow-auto rounded-xl bg-slate-950/90 p-2.5 font-mono text-[11px] text-emerald-300">
+                {solverOut}
+              </pre>
+            )}
+          </div>
         </div>
       </div>
     </div>

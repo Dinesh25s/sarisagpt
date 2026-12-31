@@ -407,6 +407,9 @@ export function CodingWorkspacePanel() {
   const [diffText, setDiffText] = useState("");
   const [verifyMsg, setVerifyMsg] = useState("");
   const [gitBranch, setGitBranch] = useState("unknown");
+  const [targetBranch, setTargetBranch] = useState("feat/sandbox-patch");
+  const [commitMessage, setCommitMessage] = useState("chore: verified robotics sandbox update");
+  const [gitApproved, setGitApproved] = useState(false);
   const [loopStages, setLoopStages] = useState<Array<{ stage: string; status: string; detail: string }>>([]);
   const [loading, setLoading] = useState(false);
 
@@ -516,6 +519,45 @@ export function CodingWorkspacePanel() {
     }
   };
 
+  const runGitAction = async (kind: "git_branch" | "git_commit") => {
+    if (!gitApproved) {
+      setVerifyMsg("Human approval checkbox must be checked before running local git write actions.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          kind === "git_branch"
+            ? { action: "git_branch", branchName: targetBranch, humanApproved: gitApproved }
+            : {
+                action: "git_commit",
+                commitMessage,
+                paths: [selectedPath],
+                humanApproved: gitApproved,
+              },
+        ),
+      });
+      const data = (await res.json()) as {
+        branch?: string;
+        created?: boolean;
+        committed?: boolean;
+        output?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setVerifyMsg(`Git ${kind} blocked (${res.status}): ${data.error || "Approval/worker required"}`);
+        return;
+      }
+      if (data.branch) setGitBranch(data.branch);
+      setVerifyMsg(`Git ${kind} OK: ${data.output || JSON.stringify(data)}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const downloadPatch = () => {
     const blob = new Blob([diffText || editedCode], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -603,6 +645,46 @@ export function CodingWorkspacePanel() {
               <Download className="h-3.5 w-3.5" /> Patch
             </button>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-slate-950/40 p-2.5 text-xs">
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-300">
+            <input
+              type="checkbox"
+              checked={gitApproved}
+              onChange={(e) => setGitApproved(e.target.checked)}
+              className="accent-cyan-400"
+            />
+            Human Approve Local Git Action
+          </label>
+          <input
+            value={targetBranch}
+            onChange={(e) => setTargetBranch(e.target.value)}
+            placeholder="Branch name"
+            className="sr-panel-strong rounded-lg px-2 py-1 font-mono text-[11px]"
+          />
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void runGitAction("git_branch")}
+            className="sr-panel-strong rounded-lg px-2.5 py-1 text-[11px] font-medium hover:border-cyan-500/40"
+          >
+            Checkout Branch
+          </button>
+          <input
+            value={commitMessage}
+            onChange={(e) => setCommitMessage(e.target.value)}
+            placeholder="Commit message"
+            className="sr-panel-strong min-w-[180px] flex-1 rounded-lg px-2 py-1 font-mono text-[11px]"
+          />
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void runGitAction("git_commit")}
+            className="sr-panel-strong rounded-lg px-2.5 py-1 text-[11px] font-medium hover:border-cyan-500/40"
+          >
+            Commit Active File
+          </button>
         </div>
 
         <textarea

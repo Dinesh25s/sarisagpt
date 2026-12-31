@@ -5,7 +5,10 @@ import contextlib
 import difflib
 import os
 import re
+import shutil
 import subprocess
+import sys
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -190,6 +193,7 @@ class CodeWorkspaceAgent:
         self,
         command_key: str,
         target_arg: str | None = None,
+        isolated_snapshot: bool = False,
     ) -> SandboxExecResult:
         if command_key not in ALLOWED_SANDBOX_COMMANDS:
             raise PermissionError(f"Sandbox command `{command_key}` is not in allowlist.")
@@ -204,11 +208,12 @@ class CodeWorkspaceAgent:
         base_path = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         venv_bin = self.workspace_root / ".venv" / "bin"
         project_venv = Path.cwd() / ".venv" / "bin"
+        exec_bin = Path(sys.executable).parent
+        repo_venv = Path(__file__).resolve().parents[2] / ".venv" / "bin"
         path_parts = [base_path]
-        if project_venv.is_dir():
-            path_parts.insert(0, str(project_venv))
-        if venv_bin.is_dir():
-            path_parts.insert(0, str(venv_bin))
+        for candidate_bin in (project_venv, venv_bin, exec_bin, repo_venv):
+            if candidate_bin.is_dir() and str(candidate_bin) not in path_parts:
+                path_parts.insert(0, str(candidate_bin))
 
         safe_env = {
             "PATH": ":".join(path_parts),
@@ -219,37 +224,48 @@ class CodeWorkspaceAgent:
 
         preexec = self._build_preexec()
         t0 = time.perf_counter()
-        try:
-            proc = subprocess.run(
-                base_cmd,
-                cwd=self.workspace_root,
-                env=safe_env,
-                capture_output=True,
-                text=True,
-                timeout=self.timeout_sec,
-                preexec_fn=preexec,
-                start_new_session=True,
-                check=False,
-            )
-            return SandboxExecResult(
-                command_key=command_key,
-                exit_code=proc.returncode,
-                passed=proc.returncode == 0,
-                stdout=redact_secrets(proc.stdout)[-8000:],
-                stderr=redact_secrets(proc.stderr)[-4000:],
-                duration_ms=round((time.perf_counter() - t0) * 1000.0, 2),
-                rlimits_applied=preexec is not None,
-            )
-        except subprocess.TimeoutExpired:
-            return SandboxExecResult(
-                command_key=command_key,
-                exit_code=124,
-                passed=False,
-                stdout="",
-                stderr=f"Command `{command_key}` timed out after {self.timeout_sec}s.",
-                duration_ms=round((time.perf_counter() - t0) * 1000.0, 2),
-                rlimits_applied=preexec is not None,
-            )
+
+        def _exec_in(run_root: Path) -> SandboxExecResult:
+            try:
+                proc = subprocess.run(
+                    base_cmd,
+                    cwd=run_root,
+                    env=safe_env,
+                    capture_output=True,
+                    text=True,
+                    timeout=self.timeout_sec,
+                    preexec_fn=preexec,
+                    start_new_session=True,
+                    check=False,
+                )
+                return SandboxExecResult(
+                    command_key=command_key,
+                    exit_code=proc.returncode,
+                    passed=proc.returncode == 0,
+                    stdout=redact_secrets(proc.stdout)[-8000:],
+                    stderr=redact_secrets(proc.stderr)[-4000:],
+                    duration_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                    rlimits_applied=preexec is not None,
+                )
+            except subprocess.TimeoutExpired:
+                return SandboxExecResult(
+                    command_key=command_key,
+                    exit_code=124,
+                    passed=False,
+                    stdout="",
+                    stderr=f"Command `{command_key}` timed out after {self.timeout_sec}s.",
+                    duration_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                    rlimits_applied=preexec is not None,
+                )
+
+        if not isolated_snapshot:
+            return _exec_in(self.workspace_root)
+
+        ignore = shutil.ignore_patterns(*SKIP_DIRS, ".env*")
+        with tempfile.TemporaryDirectory(prefix="sarisa_sandbox_") as tmp_dir:
+            snap_root = Path(tmp_dir) / "repo"
+            shutil.copytree(self.workspace_root, snap_root, ignore=ignore, dirs_exist_ok=True)
+            return _exec_in(snap_root)
 
     def git_inspect(self) -> dict[str, object]:
         """Inspect current git branch, clean/dirty status, and recent commits read-only."""

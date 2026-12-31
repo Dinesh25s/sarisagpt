@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import re
 import xml.etree.ElementTree as ET
 from urllib.parse import quote_plus
@@ -323,6 +324,8 @@ class ResearchEngine:
             venue_list = it.get("container-title") or []
             venue = str(venue_list[0]) if venue_list else "Crossref Record"
             doi = it.get("DOI")
+            raw_abs = str(it.get("abstract") or "")
+            clean_abs = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", raw_abs))).strip()
             p = PaperCandidate(
                 external_id=str(doi or title),
                 source="crossref",
@@ -332,6 +335,7 @@ class ResearchEngine:
                 venue=venue,
                 doi=doi,
                 url=it.get("URL") or (f"https://doi.org/{doi}" if doi else ""),
+                abstract=clean_abs,
                 citation_count=it.get("is-referenced-by-count"),
                 epistemic_status=EpistemicStatus.PEER_REVIEWED if venue_list else EpistemicStatus.PREPRINT,
             )
@@ -387,19 +391,30 @@ class ResearchEngine:
         async with httpx.AsyncClient(timeout=self.timeout_sec, follow_redirects=True) as client:
             coros = []
             names = []
+
+            def _queue(src_name: str, q_text: str, q_limit: int) -> None:
+                if src_name == "arxiv":
+                    names.append(src_name)
+                    coros.append(self._fetch_arxiv(client, q_text, q_limit))
+                elif src_name == "openalex":
+                    names.append(src_name)
+                    coros.append(self._fetch_openalex(client, q_text, q_limit))
+                elif src_name == "crossref":
+                    names.append(src_name)
+                    coros.append(self._fetch_crossref(client, q_text, q_limit))
+                elif src_name == "semantic_scholar":
+                    names.append(src_name)
+                    coros.append(self._fetch_semantic_scholar(client, q_text, q_limit))
+
             for src in selected:
-                if src == "arxiv":
-                    names.append(src)
-                    coros.append(self._fetch_arxiv(client, primary_q, limit_per_source))
-                elif src == "openalex":
-                    names.append(src)
-                    coros.append(self._fetch_openalex(client, primary_q, limit_per_source))
-                elif src == "crossref":
-                    names.append(src)
-                    coros.append(self._fetch_crossref(client, primary_q, limit_per_source))
-                elif src == "semantic_scholar":
-                    names.append(src)
-                    coros.append(self._fetch_semantic_scholar(client, primary_q, limit_per_source))
+                _queue(src, primary_q, limit_per_source)
+            if len(subqueries) > 1:
+                secondary_q = subqueries[1]
+                sec_sources = [s for s in selected if s in {"arxiv", "openalex"}] or selected[:1]
+                sec_limit = max(2, limit_per_source // 2)
+                for src in sec_sources:
+                    _queue(src, secondary_q, sec_limit)
+
             results = await asyncio.gather(*coros, return_exceptions=True)
 
         for src_name, res in zip(names, results, strict=True):

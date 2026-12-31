@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from benchmarks.sarisabench.runner import run_sarisabench
@@ -20,7 +20,12 @@ from sarisa.knowledge.rag import KnowledgeIndex
 from sarisa.mathematics.engine import MathVerifier
 from sarisa.memory.db_store import get_db_repository
 from sarisa.memory.store import get_memory_store
-from sarisa.model_gateway.gateway import GatewayMessage, GatewayRequest, ModelGateway
+from sarisa.model_gateway.gateway import (
+    CircuitBreaker,
+    GatewayMessage,
+    GatewayRequest,
+    ModelGateway,
+)
 from sarisa.model_gateway.registry import list_models
 from sarisa.observability.ledger import get_usage_ledger
 from sarisa.physics.engine import PhysicsEngine
@@ -102,8 +107,17 @@ math_verifier = MathVerifier()
 physics_engine = PhysicsEngine()
 robotics_analyzer = RoboticsAnalyzer(settings=settings)
 research_engine = ResearchEngine(settings=settings)
-code_agent = CodeWorkspaceAgent(workspace_root=settings.workspace_root, timeout_sec=settings.code_sandbox_timeout_sec)
+code_agent = CodeWorkspaceAgent(
+    workspace_root=settings.workspace_root,
+    timeout_sec=max(25, settings.code_sandbox_timeout_sec),
+)
 knowledge_index = KnowledgeIndex(repo=db_repo)
+circuit_breaker = CircuitBreaker()
+model_gateway = ModelGateway(
+    settings=settings,
+    ledger=get_usage_ledger(),
+    breaker=circuit_breaker,
+)
 
 
 class RouteBody(BaseModel):
@@ -155,6 +169,18 @@ class UrdfBody(BaseModel):
 class SandboxRunBody(BaseModel):
     command_key: str
     target_arg: str | None = None
+    isolated_snapshot: bool | None = None
+
+
+class GitBranchBody(BaseModel):
+    branch_name: str
+    human_approved: bool = False
+
+
+class GitCommitBody(BaseModel):
+    message: str
+    paths: list[str]
+    human_approved: bool = False
 
 
 class ExportJsonlBody(BaseModel):
@@ -233,6 +259,7 @@ def metrics() -> dict[str, object]:
         "chunks_indexed": len(knowledge_index.chunks),
         "projects_count": len(get_memory_store().list_projects()),
         "usage": summary,
+        "circuit_breakers": circuit_breaker.snapshot(),
         "actuation_locked": not settings.allow_physical_hardware_control,
     }
 
@@ -255,11 +282,27 @@ def api_route(body: RouteBody) -> dict[str, object]:
 
 @app.post("/v1/gateway/complete")
 async def api_complete(req: GatewayRequest) -> dict[str, object]:
-    gw = ModelGateway(settings=settings)
     if not req.messages:
         req.messages = [GatewayMessage(role="user", content="Ping")]
-    resp = await gw.complete(req)
+    resp = await model_gateway.complete(req)
     return resp.model_dump()
+
+
+@app.post("/v1/gateway/stream")
+async def api_stream_complete(req: GatewayRequest) -> StreamingResponse:
+    if not req.messages:
+        req.messages = [GatewayMessage(role="user", content="Ping")]
+
+    async def _sse_generator() -> Any:
+        async for ev in model_gateway.stream_events(req):
+            yield f"data: {json.dumps(ev)}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        _sse_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/v1/analytics/usage")
@@ -412,10 +455,46 @@ def api_code_loop(body: CodeLoopBody) -> dict[str, object]:
 @app.post("/v1/code/run")
 def api_code_run(body: SandboxRunBody) -> dict[str, object]:
     try:
-        res = code_agent.run_sandbox_command(body.command_key, body.target_arg)
+        use_snapshot = (
+            body.isolated_snapshot
+            if body.isolated_snapshot is not None
+            else body.command_key in {"pytest", "ruff", "mypy"}
+        )
+        res = code_agent.run_sandbox_command(
+            body.command_key,
+            body.target_arg,
+            isolated_snapshot=use_snapshot,
+        )
         return res.model_dump()
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@app.post("/v1/code/git/branch")
+def api_code_git_branch(body: GitBranchBody) -> dict[str, object]:
+    try:
+        return code_agent.prepare_git_branch(
+            body.branch_name,
+            require_human_approval=True,
+            human_approved=body.human_approved,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@app.post("/v1/code/git/commit")
+def api_code_git_commit(body: GitCommitBody) -> dict[str, object]:
+    try:
+        return code_agent.prepare_git_commit(
+            body.message,
+            body.paths,
+            require_human_approval=True,
+            human_approved=body.human_approved,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/v1/math/solve")
