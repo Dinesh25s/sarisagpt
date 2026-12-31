@@ -273,6 +273,42 @@ def api_code_read(path: str) -> dict[str, object]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.get("/v1/code/git")
+def api_code_git() -> dict[str, object]:
+    return code_agent.git_inspect()
+
+
+class CodeLoopBody(BaseModel):
+    goal: str
+    filename: str = "task_module.py"
+    revisions: list[str] = Field(default_factory=list)
+    command_key: str = "python_syntax"
+    max_iterations: int = 3
+
+
+@app.post("/v1/code/loop")
+def api_code_loop(body: CodeLoopBody) -> dict[str, object]:
+    import tempfile
+    from pathlib import Path
+
+    from sarisa.coding.agent import CodeWorkspaceAgent, CodingTaskRunner
+
+    if not body.revisions:
+        raise HTTPException(status_code=400, detail="At least one candidate revision is required.")
+    sandbox_parent = settings.workspace_root / "workspace_sandbox"
+    sandbox_parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=sandbox_parent) as tmp_dir:
+        tmp_agent = CodeWorkspaceAgent(workspace_root=Path(tmp_dir), timeout_sec=settings.code_sandbox_timeout_sec)
+        runner = CodingTaskRunner(tmp_agent, max_iterations=body.max_iterations)
+        res = runner.run_loop(
+            goal=body.goal,
+            target_path=Path(body.filename).name,
+            revisions=body.revisions,
+            command_key=body.command_key,
+        )
+        return res.model_dump()
+
+
 @app.post("/v1/code/run")
 def api_code_run(body: SandboxRunBody) -> dict[str, object]:
     try:
