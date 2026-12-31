@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import "katex/dist/katex.min.css";
 import "./globals.css";
 
 const spaceGrotesk = Space_Grotesk({
@@ -24,13 +25,13 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://sarisagpt.amplifyap
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "SARISAGPT — Open-Source Robotics AI, Tool Calling, Jarvis Voice & OCR RAG",
+  title: "SARISAGPT — AI-Native Robotics & Scientific Research Laboratory",
   description:
-    "RoboGPT-class open-source robotics copilot built by Sarisa Sai Dinesh (SARISA Robotics) for AWS Amplify & WebGPU: real-time UAV/ROS 2 tool calling, customizable Jarvis voice, PDF/diagram OCR RAG, and 191+ verified robotics stacks.",
+    "Centralized robotics & scientific laboratory built by Sarisa Sai Dinesh (SARISA Robotics): Multi-model Sarisa Core routing, arXiv/OpenAlex Research Engine, Symbolic Math & Physics, EKF Drone Precision Landing Lab, Sarisa Code, Jarvis Voice & OCR RAG.",
   openGraph: {
-    title: "SARISAGPT — Open-Source Robotics Copilot",
+    title: "SARISAGPT — Robotics & Scientific Research Laboratory",
     description:
-      "Real-time robotics tool calling, customizable Jarvis voice studio, client-private OCR RAG, and SARISA UAV / RoboAtlas engineering intelligence.",
+      "Verified open-weight routing, live scholarly discovery, symbolic/numerical physics & EKF simulation, Jarvis voice, OCR RAG, and SarisaBench verification.",
     type: "website",
   },
 };

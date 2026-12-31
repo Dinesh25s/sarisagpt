@@ -1,3 +1,8 @@
+export type LicenseClass =
+  | "permissive_open_weight"
+  | "community_open_weight"
+  | "restricted_custom";
+
 export interface WebGpuModelOption {
   id: string;
   label: string;
@@ -5,15 +10,27 @@ export interface WebGpuModelOption {
   vramMb: number;
   tier: "Max Workstation" | "Balanced Laptop" | "Fast Edge";
   strengths: string;
+  licenseName: string;
+  licenseClass: LicenseClass;
 }
 
 export interface CloudOpenSourceModelOption {
   id: string;
-  provider: "huggingface" | "openrouter" | "groq" | "custom";
+  providerModelId: string;
+  provider: "openrouter" | "huggingface" | "groq" | "custom";
   label: string;
   params: string;
+  contextWindow: number;
+  licenseName: string;
+  licenseClass: LicenseClass;
+  inputUsdPer1m: number;
+  outputUsdPer1m: number;
+  cachedInputUsdPer1m?: number;
   supportsToolCalling: boolean;
   supportsVisionOcr: boolean;
+  supportsVideo?: boolean;
+  optionalEscalationOnly?: boolean;
+  warnings?: string[];
   notes: string;
 }
 
@@ -24,7 +41,10 @@ export const WEBGPU_MODELS: WebGpuModelOption[] = [
     params: "9B · 4-bit WebGPU",
     vramMb: 6433,
     tier: "Max Workstation",
-    strengths: "Maximum local intelligence for robotics reasoning, codegen & RAG inside browser WebGPU (~8GB+ VRAM).",
+    licenseName: "Apache 2.0",
+    licenseClass: "permissive_open_weight",
+    strengths:
+      "Maximum local intelligence for robotics reasoning, codegen & RAG inside browser WebGPU (~8GB+ VRAM).",
   },
   {
     id: "Qwen3-8B-q4f16_1-MLC",
@@ -32,6 +52,8 @@ export const WEBGPU_MODELS: WebGpuModelOption[] = [
     params: "8B · 4-bit WebGPU",
     vramMb: 5696,
     tier: "Max Workstation",
+    licenseName: "Apache 2.0",
+    licenseClass: "permissive_open_weight",
     strengths: "Strong structured reasoning, ROS 2 C++/Python synthesis & math.",
   },
   {
@@ -40,6 +62,8 @@ export const WEBGPU_MODELS: WebGpuModelOption[] = [
     params: "7B · 4-bit WebGPU",
     vramMb: 5107,
     tier: "Max Workstation",
+    licenseName: "MIT",
+    licenseClass: "permissive_open_weight",
     strengths: "Chain-of-thought math & state-estimation debugging.",
   },
   {
@@ -48,7 +72,9 @@ export const WEBGPU_MODELS: WebGpuModelOption[] = [
     params: "8B · 4-bit WebGPU",
     vramMb: 4876,
     tier: "Max Workstation",
-    strengths: "Fine-tuned specifically for JSON function calling & multi-step agents.",
+    licenseName: "Llama 3.1 Community",
+    licenseClass: "community_open_weight",
+    strengths: "Fine-tuned for JSON function calling & multi-step agents.",
   },
   {
     id: "Qwen3.5-4B-q4f16_1-MLC",
@@ -56,7 +82,9 @@ export const WEBGPU_MODELS: WebGpuModelOption[] = [
     params: "4B · 4-bit WebGPU",
     vramMb: 3868,
     tier: "Balanced Laptop",
-    strengths: "Best speed/quality sweet spot on integrated GPUs & MacBooks.",
+    licenseName: "Apache 2.0",
+    licenseClass: "permissive_open_weight",
+    strengths: "Best speed/quality balance on integrated GPUs & laptops.",
   },
   {
     id: "Phi-4-mini-instruct-q4f16_1-MLC",
@@ -64,6 +92,8 @@ export const WEBGPU_MODELS: WebGpuModelOption[] = [
     params: "3.8B · 4-bit WebGPU",
     vramMb: 3438,
     tier: "Balanced Laptop",
+    licenseName: "MIT",
+    licenseClass: "permissive_open_weight",
     strengths: "Compact STEM reasoning & structured robotics outputs.",
   },
   {
@@ -72,7 +102,9 @@ export const WEBGPU_MODELS: WebGpuModelOption[] = [
     params: "E2B · 4-bit WebGPU",
     vramMb: 3387,
     tier: "Balanced Laptop",
-    strengths: "Google open-weights edge model with crisp instruction following.",
+    licenseName: "Apache 2.0",
+    licenseClass: "permissive_open_weight",
+    strengths: "Google Apache 2.0 edge model with crisp instruction following.",
   },
   {
     id: "Qwen3.5-2B-q4f16_1-MLC",
@@ -80,6 +112,8 @@ export const WEBGPU_MODELS: WebGpuModelOption[] = [
     params: "2B · 4-bit WebGPU",
     vramMb: 2245,
     tier: "Fast Edge",
+    licenseName: "Apache 2.0",
+    licenseClass: "permissive_open_weight",
     strengths: "Fast startup (~1.1GB cached) for quick robotics RAG chats.",
   },
   {
@@ -88,73 +122,127 @@ export const WEBGPU_MODELS: WebGpuModelOption[] = [
     params: "1B · 4-bit WebGPU",
     vramMb: 879,
     tier: "Fast Edge",
+    licenseName: "Llama 3.2 Community",
+    licenseClass: "community_open_weight",
     strengths: "Lowest VRAM footprint (~880MB) for mobile & lightweight laptops.",
   },
 ];
 
 export const CLOUD_OPENSOURCE_MODELS: CloudOpenSourceModelOption[] = [
   {
-    id: "Qwen/Qwen3-235B-A22B-Instruct-2507",
-    provider: "huggingface",
-    label: "Qwen 3 235B-A22B (HF Router)",
-    params: "235B MoE · Apache 2.0",
-    supportsToolCalling: true,
-    supportsVisionOcr: false,
-    notes: "Flagship open-source tool calling & robotics architecture synthesis via Amplify SSR.",
-  },
-  {
-    id: "deepseek-ai/DeepSeek-V3-0324",
-    provider: "huggingface",
-    label: "DeepSeek V3 (HF Router)",
-    params: "671B MoE · MIT",
-    supportsToolCalling: true,
-    supportsVisionOcr: false,
-    notes: "Top open-source coding, C++/ROS 2 & mathematical control reasoning.",
-  },
-  {
-    id: "Qwen/Qwen2.5-VL-72B-Instruct",
-    provider: "huggingface",
-    label: "Qwen 2.5 VL 72B (Vision OCR)",
-    params: "72B VLM · Apache 2.0",
-    supportsToolCalling: false,
-    supportsVisionOcr: true,
-    notes: "Multimodal schematic, Pixhawk wiring pinout & scanned PDF OCR.",
-  },
-  {
-    id: "qwen/qwen3-235b-a22b",
+    id: "google/gemma-4-26B-A4B-it",
+    providerModelId: "google/gemma-4-26b-a4b-it",
     provider: "openrouter",
-    label: "Qwen 3 235B-A22B (OpenRouter)",
-    params: "235B MoE · Apache 2.0",
-    supportsToolCalling: true,
-    supportsVisionOcr: false,
-    notes: "High-speed serverless open-weights via OpenRouter.",
-  },
-  {
-    id: "deepseek/deepseek-chat-v3-0324",
-    provider: "openrouter",
-    label: "DeepSeek V3 (OpenRouter)",
-    params: "671B MoE · MIT",
-    supportsToolCalling: true,
-    supportsVisionOcr: false,
-    notes: "Frontier open-weights model via OpenRouter.",
-  },
-  {
-    id: "meta-llama/llama-4-maverick-17b-128e-instruct",
-    provider: "groq",
-    label: "Llama 4 Maverick 17B-128E (Groq)",
-    params: "400B Total MoE · Fast LPU",
+    label: "Gemma 4 26B-A4B Instruct (Fast Multimodal)",
+    params: "26B MoE · 4B Active · Apache 2.0",
+    contextWindow: 262_144,
+    licenseName: "Apache 2.0",
+    licenseClass: "permissive_open_weight",
+    inputUsdPer1m: 0.07,
+    outputUsdPer1m: 0.34,
+    cachedInputUsdPer1m: 0.018,
     supportsToolCalling: true,
     supportsVisionOcr: true,
-    notes: "Sub-second real-time voice/tool latency on Groq LPU.",
+    notes: "Default ultra-low-cost multimodal router model for Fast mode & OCR synthesis.",
+  },
+  {
+    id: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    providerModelId: "deepseek/deepseek-v4.1-flash-1214",
+    provider: "openrouter",
+    label: "DeepSeek V4.1 Flash 1214 (Code & Reasoning)",
+    params: "Sparse MoE · KV Compression · MIT",
+    contextWindow: 262_144,
+    licenseName: "MIT",
+    licenseClass: "permissive_open_weight",
+    inputUsdPer1m: 0.14,
+    outputUsdPer1m: 1.01,
+    cachedInputUsdPer1m: 0.003,
+    supportsToolCalling: true,
+    supportsVisionOcr: false,
+    notes: "Primary coding agent, structured mathematical reasoning & $0.003/M cached-input model.",
+  },
+  {
+    id: "Qwen/Qwen4-35B-A3B",
+    providerModelId: "qwen/qwen4-35b-a3b",
+    provider: "openrouter",
+    label: "Qwen4 35B-A3B (1M Multimodal Lab Flagship)",
+    params: "35B MoE · 3B Active · Apache 2.0",
+    contextWindow: 1_048_576,
+    licenseName: "Apache 2.0",
+    licenseClass: "permissive_open_weight",
+    inputUsdPer1m: 0.15,
+    outputUsdPer1m: 0.6,
+    cachedInputUsdPer1m: 0.03,
+    supportsToolCalling: true,
+    supportsVisionOcr: true,
+    supportsVideo: true,
+    notes: "1M-context multimodal (text/image/video) primary model for Deep Research, Physics & Robotics Lab.",
+  },
+  {
+    id: "moonshotai/Kimi-K3.1-Pro",
+    providerModelId: "moonshotai/kimi-k3.1-pro",
+    provider: "openrouter",
+    label: "Kimi K3.1 Pro (Restricted Custom License · Optional)",
+    params: "2.8T MoE · 104B Active · Restricted",
+    contextWindow: 1_000_000,
+    licenseName: "Kimi K3.1 Pro License",
+    licenseClass: "restricted_custom",
+    inputUsdPer1m: 3.0,
+    outputUsdPer1m: 15.0,
+    cachedInputUsdPer1m: 0.5,
+    supportsToolCalling: true,
+    supportsVisionOcr: true,
+    optionalEscalationOnly: true,
+    warnings: [
+      "Restricted custom license (not unrestricted OSI open-source).",
+      "High API pricing ($3/M input, $15/M output) — blocked in Low-Cost auto routing.",
+    ],
+    notes: "Optional high-budget Expert escalation only when explicitly authorized.",
+  },
+  {
+    id: "deepseek-ai/DeepSeek-R1",
+    providerModelId: "deepseek/deepseek-r1",
+    provider: "huggingface",
+    label: "DeepSeek R1 (MIT Reasoning Fallback)",
+    params: "671B MoE · MIT",
+    contextWindow: 131_072,
+    licenseName: "MIT",
+    licenseClass: "permissive_open_weight",
+    inputUsdPer1m: 0.55,
+    outputUsdPer1m: 2.19,
+    supportsToolCalling: true,
+    supportsVisionOcr: false,
+    notes: "Permissive MIT reasoning fallback via Hugging Face Router / OpenRouter.",
+  },
+  {
+    id: "Qwen/Qwen2.5-Coder-32B-Instruct",
+    providerModelId: "qwen/qwen-2.5-coder-32b-instruct",
+    provider: "huggingface",
+    label: "Qwen 2.5 Coder 32B (Apache 2.0 Fallback)",
+    params: "32B · Apache 2.0",
+    contextWindow: 131_072,
+    licenseName: "Apache 2.0",
+    licenseClass: "permissive_open_weight",
+    inputUsdPer1m: 0.12,
+    outputUsdPer1m: 0.3,
+    supportsToolCalling: true,
+    supportsVisionOcr: false,
+    notes: "Permissive coding fallback for C++/Python/ROS 2 generation.",
   },
   {
     id: "llama-3.3-70b-versatile",
+    providerModelId: "llama-3.3-70b-versatile",
     provider: "groq",
-    label: "Llama 3.3 70B Versatile (Groq)",
-    params: "70B · Open Weights",
+    label: "Llama 3.3 70B Versatile (Groq LPU)",
+    params: "70B · Llama 3.3 Community",
+    contextWindow: 131_072,
+    licenseName: "Llama 3.3 Community",
+    licenseClass: "community_open_weight",
+    inputUsdPer1m: 0.59,
+    outputUsdPer1m: 0.79,
     supportsToolCalling: true,
     supportsVisionOcr: false,
-    notes: "Rock-solid real-time function calling on Groq.",
+    notes: "Low-latency voice/tool execution on Groq LPU.",
   },
 ];
 
@@ -164,5 +252,5 @@ export const AMPLIFY_ARCHITECTURE_LIMITS = {
   maxPackageSizeMb: 512,
   maxRequestSizeMb: 6,
   summary:
-    "AWS Amplify Hosting Compute caps SSR Lambdas at 512 MB bundle, 2,048 MB RAM, and 60s timeout. SARISAGPT maximizes open-source capability by pairing tiny SSR tool/API proxies (for 70B–671B DeepSeek/Qwen3/Llama 4 cloud models) with zero-server-weight browser WebGPU LLMs (up to Qwen3.5-9B), Tesseract/PDF.js OCR, Transformers.js vector RAG, and Kokoro-82M Jarvis voice.",
+    "AWS Amplify Hosting caps SSR Lambdas at 512 MB bundle, 2,048 MB RAM, and 60s timeout. SarisaGPT pairs zero-bloat Next.js SSR bridges & deterministic TypeScript solvers with optional FastAPI scientific compute (SARISA_API_URL) and zero-cost browser WebGPU execution.",
 };

@@ -4,6 +4,18 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  outputFileTracingExcludes: {
+    "/**": [
+      ".venv/**",
+      "sarisa/**",
+      "api/**",
+      "workers/**",
+      "benchmarks/**",
+      "infrastructure/**",
+      "docs/**",
+      "tests/python/**",
+    ],
+  },
   webpack: (config) => {
     config.resolve = config.resolve || {};
     config.resolve.alias = {

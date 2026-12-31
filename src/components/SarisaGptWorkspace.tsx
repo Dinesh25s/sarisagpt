@@ -2,19 +2,33 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
+  Award,
+  BarChart3,
+  BookOpen,
   Bot,
+  Calculator,
   Check,
+  ChevronDown,
+  ChevronRight,
+  Code2,
+  Compass,
   Copy,
   Cpu,
+  Download,
   ExternalLink,
   FileText,
+  FolderKanban,
+  Home,
   Layers,
+  Menu,
   Mic,
   MicOff,
   Moon,
   Paperclip,
   Play,
   Send,
+  Settings2,
   Sparkles,
   Square,
   Sun,
@@ -23,17 +37,32 @@ import {
   Volume2,
   VolumeX,
   Wrench,
+  X,
 } from "lucide-react";
 import JarvisOrb from "./JarvisOrb";
 import MarkdownMessage from "./MarkdownMessage";
 import TelemetryBay3D from "./TelemetryBay3D";
 import {
-  DINESH_PROFILE,
-  DINESH_PROJECTS,
-  FREELANCE_PACKAGES,
-  SARISA_UAS_STACKS,
-} from "@/data/dinesh-portfolio";
+  CodingWorkspacePanel,
+  DeepResearchPanel,
+  HomePanel,
+} from "./panels/ResearchAndCodePanels";
 import {
+  MathematicsPanel,
+  PhysicsPanel,
+  RoboticsEkfLabPanel,
+  SarisaBenchExperimentsPanel,
+} from "./panels/StemAndRoboticsPanels";
+import {
+  ModelsManagementPanel,
+  ProjectsPanel,
+  SettingsPanel,
+  UsageCostAnalyticsPanel,
+} from "./panels/PlatformAdminPanels";
+import type { LabSection } from "./panels/types";
+import {
+  deduplicateAndVersionChunks,
+  exportOcrChunksAsJson,
   hybridSearchCorpus,
   type OcrDocumentChunk,
   type RankedSearchResult,
@@ -41,17 +70,20 @@ import {
 import { getStaticKnowledgeCorpus } from "@/lib/knowledge-base";
 import {
   deleteOcrDocument,
-  getBrowserEmbedder,
   loadAllOcrRecords,
+  saveOcrDocument,
   type StoredOcrDocument,
 } from "@/lib/indexeddb-rag";
-import {
-  AMPLIFY_ARCHITECTURE_LIMITS,
-  CLOUD_OPENSOURCE_MODELS,
-  WEBGPU_MODELS,
-} from "@/lib/models-config";
+import { WEBGPU_MODELS } from "@/lib/models-config";
 import { ingestFileWithOcr, type OcrProgressUpdate } from "@/lib/ocr-client";
 import { synthesizeZeroWaitReply } from "@/lib/response-synthesizer";
+import {
+  CORE_ROUTING_MODES,
+  type CoreRoutingDecision,
+  type CoreRoutingMode,
+  type ObservableStepSummary,
+} from "@/lib/sarisa-core";
+import { validateUploadMetadata } from "@/lib/security-guards";
 import {
   executeRoboticsTool,
   selectToolsForPrompt,
@@ -74,13 +106,14 @@ import {
 } from "@/lib/webgpu-engine";
 
 type EngineBackend = "instant" | "webgpu" | "cloud";
-type StudioTab = "voice" | "ocr" | "models";
 
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   modelLabel?: string;
+  routingDecision?: CoreRoutingDecision;
+  reasoningTrace?: ObservableStepSummary[];
   toolResults?: ToolExecutionResult[];
   citations?: RankedSearchResult[];
 }
@@ -96,1233 +129,964 @@ interface SpeechRecognitionInstance {
   stop: () => void;
 }
 
-const QUICK_PROMPTS: Array<{ label: string; mode: SarisaMode; prompt: string }> = [
+const NAV_ITEMS: Array<{ id: LabSection; label: string; icon: typeof Home }> = [
+  { id: "home", label: "Home", icon: Home },
+  { id: "chat", label: "Chat Workspace", icon: Bot },
+  { id: "research", label: "Deep Research", icon: BookOpen },
+  { id: "code", label: "Coding Workspace", icon: Code2 },
+  { id: "math", label: "Mathematics", icon: Calculator },
+  { id: "physics", label: "Physics", icon: Activity },
+  { id: "robotics", label: "Robotics Lab", icon: Compass },
+  { id: "experiments", label: "SarisaBench", icon: Award },
+  { id: "knowledge", label: "Knowledge Base", icon: Layers },
+  { id: "projects", label: "Projects", icon: FolderKanban },
+  { id: "models", label: "Models", icon: Cpu },
+  { id: "analytics", label: "Usage & Cost", icon: BarChart3 },
+  { id: "settings", label: "Settings", icon: Settings2 },
+];
+
+const QUICK_PROMPTS: Array<{
+  label: string;
+  mode: SarisaMode;
+  routing: CoreRoutingMode;
+  prompt: string;
+}> = [
   {
-    label: "Dinesh Working Projects",
+    label: "Flagship EKF Landing",
     mode: "sarisa-uav",
-    prompt: "Give me a full engineering brief on Dinesh's active working projects at Arka Aerospace, Skye Air Mobility, and SARISA UAS stacks.",
+    routing: "robotics_lab",
+    prompt:
+      "Research, design and implement an Extended Kalman Filter-based sensor fusion system for autonomous drone precision landing",
   },
   {
-    label: "UAV TWR & Endurance",
-    mode: "sarisa-uav",
-    prompt: "Calculate UAV propulsion for a 3.6kg quadrotor with 2.1kg max thrust per motor and a 6S 10000mAh LiPo battery.",
-  },
-  {
-    label: "NED <-> ENU Transform",
-    mode: "sarisa-uav",
-    prompt: "Convert PX4 NED attitude roll 0, pitch 5, yaw 90 degrees to ROS 2 REP-103 ENU quaternions and explain the bridge rule.",
-  },
-  {
-    label: "Scope Freelance Sprint",
+    label: "My Projects & Stacks",
     mode: "freelance-architect",
-    prompt: "Scope a freelance sprint for AprilTag moving-deck precision landing on Jetson Orin NX with PX4 offboard control.",
+    routing: "think",
+    prompt: "Summarize Sarisa Sai Dinesh's robotics projects, SARISA UAS autonomy stacks, and freelance packages.",
   },
   {
-    label: "All-Robotics Compare",
+    label: "AMRs & Nav2 ROS 2",
     mode: "all-robotics",
-    prompt: "Search robotics knowledge for Nav2, MoveIt 2, Isaac Sim, and Orca4 ROS 2 Humble/Jazzy compatibility.",
+    routing: "robotics_lab",
+    prompt: "Recommend the best AMR SLAM + Nav2 + Jetson Orin ROS 2 stack and verify kinematics & safety checks.",
   },
   {
-    label: "RoboGPT Action Plan",
+    label: "6-DOF Manipulator IK",
     mode: "robogpt-planner",
-    prompt: "Generate a PX4 ROS 2 offboard Python node and Zenoh QoS config for a multirotor precision inspection mission.",
+    routing: "mathematics",
+    prompt: "Derive forward kinematics and Jacobian singularity conditions for a planar/6-DOF robotic manipulator.",
   },
 ];
 
 export default function SarisaGptWorkspace() {
-  const [dark, setDark] = useState(true);
-  const [mode, setMode] = useState<SarisaMode>("all-robotics");
-  const [backend, setBackend] = useState<EngineBackend>("instant");
-  const [studioTab, setStudioTab] = useState<StudioTab>("voice");
-  const [bayVehicle, setBayVehicle] = useState<BayVehicleMode>("multirotor");
+  const [section, setSection] = useState<LabSection>("chat");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(true);
+  const [pythonConnected, setPythonConnected] = useState(false);
 
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Chat & Sarisa Core routing state
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: "welcome",
+      role: "assistant",
+      modelLabel: "Sarisa Core v2.0 (11-Mode Laboratory)",
+      content:
+        "### SARISAGPT Laboratory Ready\n\nI route tasks across **Sarisa Core (11 modes)**, run real scholarly discovery (**arXiv / OpenAlex / Crossref / Semantic Scholar**), compute symbolic & numerical **Math / Physics / 9-State Joseph EKF drone simulations**, parse **PDF & schematic OCR into Hybrid RAG**, and speak through your customizable **Jarvis Voice Studio**.\n\nTry the quick prompts below or explore **Deep Research**, **Mathematics**, **Physics**, **Robotics Lab (EKF)**, **Coding Workspace**, and **SarisaBench** in the left rail.",
+    },
+  ]);
   const [input, setInput] = useState("");
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [mode, setMode] = useState<SarisaMode>("all-robotics");
+  const [routingMode, setRoutingMode] = useState<CoreRoutingMode>("auto");
+  const [backend, setBackend] = useState<EngineBackend>("instant");
+  const [isSending, setIsSending] = useState(false);
+  const [openTraceIds, setOpenTraceIds] = useState<Record<string, boolean>>({});
+  const [showTelemetryDrawer, setShowTelemetryDrawer] = useState(true);
 
-  // WebGPU & Cloud Open-Source states
-  const [webGpuInfo, setWebGpuInfo] = useState({ supported: false, adapterName: "Checking WebGPU..." });
-  const [selectedWebGpuModel, setSelectedWebGpuModel] = useState(WEBGPU_MODELS[4].id); // Qwen3.5-4B default
-  const [webGpuProgress, setWebGpuProgress] = useState<{ text: string; pct: number } | null>(null);
-  const [webGpuReadyId, setWebGpuReadyId] = useState<string | null>(null);
+  // Cloud & WebGPU state
+  const [cloudProvider, setCloudProvider] = useState<"auto" | "openrouter" | "huggingface" | "groq" | "custom">("auto");
+  const [cloudModel, setCloudModel] = useState("Qwen/Qwen4-35B-A3B");
+  const [apiKey, setApiKey] = useState("");
+  const [allowRestricted, setAllowRestricted] = useState(false);
 
-  const [cloudProvider, setCloudProvider] = useState<"auto" | "huggingface" | "openrouter" | "groq" | "custom">("auto");
-  const [cloudModel, setCloudModel] = useState(CLOUD_OPENSOURCE_MODELS[0].id);
-  const [cloudApiKey, setCloudApiKey] = useState("");
-  const [customBaseUrl, setCustomBaseUrl] = useState("");
-  const [serverProviders, setServerProviders] = useState<Record<string, boolean>>({});
+  const [webGpuReady, setWebGpuReady] = useState<{ supported: boolean; adapterName: string }>({
+    supported: false,
+    adapterName: "Checking WebGPU...",
+  });
+  const [selectedWebGpuModel, setSelectedWebGpuModel] = useState(WEBGPU_MODELS[4].id);
+  const [webGpuLoadedId, setWebGpuLoadedId] = useState<string | null>(null);
+  const [webGpuLoadPct, setWebGpuLoadPct] = useState(0);
+  const [webGpuStatus, setWebGpuStatus] = useState("Idle (Load local WebGPU weights on demand)");
 
-  // OCR + RAG states
-  const [ocrDocs, setOcrDocs] = useState<StoredOcrDocument[]>([]);
-  const [ocrChunks, setOcrChunks] = useState<OcrDocumentChunk[]>([]);
-  const [ocrProgress, setOcrProgress] = useState<OcrProgressUpdate | null>(null);
-  const [ocrError, setOcrError] = useState<string | null>(null);
-  const [enableVectorRag, setEnableVectorRag] = useState(false);
-  const [enableCloudVlmOcr, setEnableCloudVlmOcr] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-
-  // Jarvis Voice Studio states
+  // Jarvis Voice Studio & STT
   const [voiceProfile, setVoiceProfile] = useState<JarvisVoiceProfile>(JARVIS_VOICE_PRESETS[0]);
-  const [useKokoroNeural, setUseKokoroNeural] = useState(false);
-  const [kokoroStatus, setKokoroStatus] = useState("Web Speech instant mode (toggle Kokoro-82M for studio neural voice)");
+  const [useKokoroNeural, setUseKokoroNeural] = useState(true);
   const [autoSpeak, setAutoSpeak] = useState(false);
-  const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const chatEndRef = useRef<HTMLDivElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [kokoroStatus, setKokoroStatus] = useState("");
+  const [kokoroReady, setKokoroReady] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
 
-  // Sync theme with <html>
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    document.documentElement.style.colorScheme = dark ? "dark" : "light";
-  }, [dark]);
+  // OCR & Knowledge Base v2 state
+  const [ocrDocs, setOcrDocs] = useState<StoredOcrDocument[]>([]);
+  const [allOcrChunks, setAllOcrChunks] = useState<OcrDocumentChunk[]>([]);
+  const [ragCollection, setRagCollection] = useState("default");
+  const [ocrProgress, setOcrProgress] = useState<OcrProgressUpdate | null>(null);
+  const [ragSearchQuery, setRagSearchQuery] = useState("");
+  const [ragSearchResults, setRagSearchResults] = useState<RankedSearchResult[]>([]);
+  const [uploadError, setUploadError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Initial probes (WebGPU, server providers, IndexedDB OCR vault)
+  // Telemetry Bay state
+  const [bayVehicle, setBayVehicle] = useState<BayVehicleMode>("multirotor");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  const staticCorpus = useMemo(() => getStaticKnowledgeCorpus(), []);
+
+  // Theme sync
   useEffect(() => {
-    detectWebGpuSupport().then(setWebGpuInfo);
-    fetch("/api/models")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.serverProviders) setServerProviders(data.serverProviders);
-      })
-      .catch(() => {});
-    loadAllOcrRecords()
-      .then(({ documents, chunks }) => {
-        setOcrDocs(documents);
-        setOcrChunks(chunks);
-      })
-      .catch(() => {});
+    const html = document.documentElement;
+    if (darkMode) html.classList.add("dark");
+    else html.classList.remove("dark");
+  }, [darkMode]);
+
+  const refreshOcrStore = useCallback(async () => {
+    const store = await loadAllOcrRecords().catch(() => ({ documents: [], chunks: [] }));
+    setOcrDocs(store.documents);
+    setAllOcrChunks(store.chunks);
   }, []);
+
+  // Initial capability probe
+  useEffect(() => {
+    void detectWebGpuSupport().then(setWebGpuReady);
+    void refreshOcrStore();
+    void fetch("/api/gateway")
+      .then((r) => r.json())
+      .then((d: { pythonWorkerConnected?: boolean }) => setPythonConnected(Boolean(d.pythonWorkerConnected)))
+      .catch(() => {});
+  }, [refreshOcrStore]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isGenerating]);
+  }, [messages, isSending]);
 
-  const staticCount = useMemo(() => getStaticKnowledgeCorpus().length, []);
-
-  const copySnippet = (id: string, text: string) => {
-    navigator.clipboard.writeText(text).catch(() => {});
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1800);
+  const handleLoadWebGpu = async () => {
+    try {
+      setWebGpuStatus("Initializing WebGPU shader kernels & weights...");
+      await ensureWebGpuEngine(selectedWebGpuModel, (text, pct) => {
+        setWebGpuLoadPct(pct);
+        setWebGpuStatus(text);
+      });
+      setWebGpuLoadedId(selectedWebGpuModel);
+      setBackend("webgpu");
+      setWebGpuStatus(`Loaded ${selectedWebGpuModel} locally in GPU VRAM.`);
+    } catch (err) {
+      setWebGpuStatus(err instanceof Error ? err.message : "WebGPU init failed");
+    }
   };
 
-  const handleOcrFiles = useCallback(
-    async (files: FileList | File[]) => {
-      const list = Array.from(files);
-      if (list.length === 0) return;
-      setOcrError(null);
-      setStudioTab("ocr");
-
-      for (const file of list) {
-        try {
-          const { doc, chunks } = await ingestFileWithOcr({
-            file,
-            enableVectors: enableVectorRag,
-            cloudVlmConfig: {
-              enabled: enableCloudVlmOcr,
-              provider: cloudProvider === "auto" ? "huggingface" : cloudProvider,
-              apiKey: cloudApiKey,
-            },
-            onProgress: setOcrProgress,
-          });
-          setOcrDocs((prev) => [doc, ...prev]);
-          setOcrChunks((prev) => [...chunks, ...prev]);
-          playJarvisHudCue("complete");
-        } catch (err) {
-          setOcrError(err instanceof Error ? err.message : "OCR ingestion failed");
-          playJarvisHudCue("alert");
-        }
+  const handleUploadFiles = async (fileList: FileList | null) => {
+    if (!fileList?.length) return;
+    setUploadError("");
+    for (const file of Array.from(fileList)) {
+      const check = validateUploadMetadata(file.name, file.size);
+      if (!check.ok) {
+        setUploadError(check.reason);
+        continue;
       }
-      setTimeout(() => setOcrProgress(null), 1600);
-    },
-    [cloudApiKey, cloudProvider, enableCloudVlmOcr, enableVectorRag]
-  );
+      try {
+        const res = await ingestFileWithOcr({
+          file,
+          enableVectors: true,
+          onProgress: setOcrProgress,
+        });
+        const stampedChunks = res.chunks.map((c) => ({ ...c, collection: ragCollection }));
+        const dedup = deduplicateAndVersionChunks(allOcrChunks, stampedChunks);
+        if (dedup.duplicateSkipped) {
+          setUploadError(`Skipped duplicate content already indexed for ${file.name}.`);
+          continue;
+        }
+        const versionedChunks = stampedChunks.map((c) => ({ ...c, version: dedup.assignedVersion }));
+        await saveOcrDocument(res.doc, versionedChunks);
+        await refreshOcrStore();
+        setOcrProgress(null);
+      } catch (err) {
+        setUploadError(err instanceof Error ? err.message : `OCR failed for ${file.name}`);
+      }
+    }
+  };
 
   const handleDeleteOcrDoc = async (docId: string) => {
     await deleteOcrDocument(docId);
-    setOcrDocs((prev) => prev.filter((d) => d.docId !== docId));
-    setOcrChunks((prev) => prev.filter((c) => c.docId !== docId));
+    await refreshOcrStore();
   };
 
-  const sendMessage = useCallback(
-    async (rawPrompt?: string, customMode?: SarisaMode) => {
-      const query = (rawPrompt ?? input).trim();
-      if (!query || isGenerating) return;
-      const activeMode = customMode ?? mode;
-      if (customMode) setMode(customMode);
+  const handleRagSearch = () => {
+    if (!ragSearchQuery.trim()) return;
+    const hits = hybridSearchCorpus({
+      query: ragSearchQuery,
+      chunks: staticCorpus,
+      ocrChunks: allOcrChunks,
+      collectionFilter: ragCollection === "all" ? undefined : ragCollection,
+      topK: 8,
+    });
+    setRagSearchResults(hits);
+  };
 
-      setInput("");
-      stopSpeaking();
-      playJarvisHudCue("tool");
+  const handleExportRagJson = () => {
+    const json = exportOcrChunksAsJson(allOcrChunks, ragCollection === "all" ? undefined : ragCollection);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sarisagpt-rag-${ragCollection}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
-      const userMsg: ChatMessage = {
-        id: `u-${Date.now()}`,
-        role: "user",
-        content: query,
-      };
-      const assistantId = `a-${Date.now() + 1}`;
-      const historyForModel = [...messages, userMsg].map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
-
-      setMessages((prev) => [
-        ...prev,
-        userMsg,
-        {
-          id: assistantId,
-          role: "assistant",
-          content: "Running real-time robotics tools & hybrid RAG...",
-          modelLabel:
-            backend === "webgpu"
-              ? selectedWebGpuModel
-              : backend === "cloud"
-              ? cloudModel
-              : "SARISAGPT Instant Tool Engine",
-        },
-      ]);
-      setIsGenerating(true);
-
-      try {
-        // Optional dense vector embedding for query if vector RAG is active
-        let queryEmbedding: number[] | undefined;
-        if (enableVectorRag && ocrChunks.some((c) => c.embedding?.length)) {
-          const embedder = await getBrowserEmbedder();
-          if (embedder) queryEmbedding = await embedder(query);
-        }
-
-        // Execute pre-grounded real-time tools synchronously
-        const planned = selectToolsForPrompt(query, activeMode, ocrChunks);
-        const toolResults = planned.map((t) =>
-          executeRoboticsTool(t.name, t.args, { ocrChunks, queryEmbedding })
-        );
-
-        const bayHit = toolResults.find((t) => t.bayVehicle)?.bayVehicle;
-        if (bayHit) setBayVehicle(bayHit);
-
-        let replyText = "";
-        let finalTools = toolResults;
-        let modelLabel = "SARISAGPT Instant Tool & RAG Engine";
-        let citations: RankedSearchResult[] = [];
-
-        if (backend === "webgpu" && webGpuInfo.supported) {
-          const res = await generateWithWebGpuEngine({
-            modelId: selectedWebGpuModel,
-            messages: historyForModel,
-            mode: activeMode,
-            preToolResults: toolResults,
-            ocrChunks,
-            onLoadProgress: (text, pct) => setWebGpuProgress({ text, pct }),
-            onToken: (partial) => {
-              setMessages((prev) =>
-                prev.map((m) => (m.id === assistantId ? { ...m, content: partial } : m))
-              );
-            },
-          });
-          setWebGpuProgress(null);
-          setWebGpuReadyId(selectedWebGpuModel);
-          replyText = res.reply;
-          finalTools = res.toolResults;
-          modelLabel = `${selectedWebGpuModel} (Browser WebGPU)`;
-          citations = hybridSearchCorpus({
-            query,
-            chunks: getStaticKnowledgeCorpus(),
-            ocrChunks,
-            queryEmbedding,
-            topK: 4,
-          });
-        } else if (backend === "cloud") {
-          const resp = await fetch("/api/chat", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              messages: historyForModel,
-              mode: activeMode,
-              provider: cloudProvider,
-              model: cloudModel,
-              apiKey: cloudApiKey,
-              customBaseUrl,
-              ocrChunks: ocrChunks.slice(0, 40),
-            }),
-          });
-          if (!resp.ok) throw new Error(`Cloud SSR returned HTTP ${resp.status}`);
-          const json = (await resp.json()) as {
-            reply: string;
-            modelUsed: string;
-            toolResults: ToolExecutionResult[];
-            citations: RankedSearchResult[];
-          };
-          replyText = json.reply;
-          finalTools = json.toolResults?.length ? json.toolResults : toolResults;
-          citations = json.citations || [];
-          modelLabel = json.modelUsed;
-        } else {
-          const synth = synthesizeZeroWaitReply({
-            query,
-            mode: activeMode,
-            toolResults,
-          });
-          replyText = synth.reply;
-          citations = synth.citations;
-        }
-
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? {
-                  ...m,
-                  content: replyText,
-                  modelLabel,
-                  toolResults: finalTools,
-                  citations,
-                }
-              : m
-          )
-        );
-        playJarvisHudCue("complete");
-
-        if (autoSpeak) {
-          void speakWithJarvisVoice({
-            text: replyText,
-            profile: voiceProfile,
-            useKokoroNeural,
-            onStart: () => setIsSpeaking(true),
-            onEnd: () => setIsSpeaking(false),
-            onStatus: setKokoroStatus,
-          });
-        }
-      } catch (err) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? {
-                  ...m,
-                  content: `Engine error: ${err instanceof Error ? err.message : "Unknown failure"}. Switching back to Instant Tool & RAG Mode will resolve this cleanly.`,
-                }
-              : m
-          )
-        );
-        playJarvisHudCue("alert");
-      } finally {
-        setIsGenerating(false);
-      }
+  const speakReply = useCallback(
+    async (text: string) => {
+      await speakWithJarvisVoice({
+        text,
+        profile: voiceProfile,
+        useKokoroNeural,
+        onStart: () => setIsSpeaking(true),
+        onEnd: () => setIsSpeaking(false),
+        onStatus: setKokoroStatus,
+      });
     },
-    [
-      autoSpeak,
-      backend,
-      cloudApiKey,
-      cloudModel,
-      cloudProvider,
-      customBaseUrl,
-      enableVectorRag,
-      input,
-      isGenerating,
-      messages,
-      mode,
-      ocrChunks,
-      selectedWebGpuModel,
-      useKokoroNeural,
-      voiceProfile,
-      webGpuInfo.supported,
-    ]
+    [voiceProfile, useKokoroNeural],
   );
 
-  // Mic / Wake-Word Speech Recognition
-  const toggleListening = useCallback(() => {
-    if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
+  const toggleMic = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
       setIsListening(false);
       return;
     }
-
-    const w = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionInstance;
-      webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+    const SpeechRec =
+      (window as unknown as {
+        SpeechRecognition?: new () => SpeechRecognitionInstance;
+        webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+      }).SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionInstance }).webkitSpeechRecognition;
+    if (!SpeechRec) return;
+    const rec = new SpeechRec();
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.lang = "en-US";
+    rec.onresult = (ev) => {
+      let transcript = "";
+      for (let i = 0; i < ev.results.length; i++) {
+        transcript += ev.results[i][0].transcript;
+      }
+      setInput(transcript);
     };
-    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SpeechRec) {
+    rec.onend = () => setIsListening(false);
+    rec.onerror = () => setIsListening(false);
+    recognitionRef.current = rec;
+    playJarvisHudCue("listen");
+    rec.start();
+    setIsListening(true);
+  };
+
+  const sendMessage = async (
+    overridePrompt?: string,
+    overrideMode?: SarisaMode,
+    overrideRouting?: CoreRoutingMode,
+  ) => {
+    const promptText = (overridePrompt ?? input).trim();
+    if (!promptText || isSending) return;
+
+    const activeMode = overrideMode ?? mode;
+    const activeRouting = overrideRouting ?? routingMode;
+    if (!overridePrompt) setInput("");
+
+    if (voiceProfile.jarvisFilter) playJarvisHudCue("tool");
+
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      content: promptText,
+    };
+    const nextHistory = [...messages, userMsg];
+    setMessages(nextHistory);
+    setIsSending(true);
+
+    try {
+      const planned = selectToolsForPrompt(promptText, activeMode, allOcrChunks);
+      const preToolResults = planned.map((t) =>
+        executeRoboticsTool(t.name, t.args, { ocrChunks: allOcrChunks }),
+      );
+
+      if (/(vtol)/i.test(promptText)) setBayVehicle("vtol");
+      else if (/(fixed.?wing)/i.test(promptText)) setBayVehicle("fixed_wing");
+      else if (/(interceptor)/i.test(promptText)) setBayVehicle("interceptor");
+      else if (/(amr|rover|slam|nav2)/i.test(promptText)) setBayVehicle("amr");
+      else setBayVehicle("multirotor");
+
+      if (backend === "webgpu" && webGpuLoadedId) {
+        const res = await generateWithWebGpuEngine({
+          modelId: webGpuLoadedId,
+          messages: nextHistory.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+          mode: activeMode,
+          preToolResults,
+          ocrChunks: allOcrChunks,
+          onLoadProgress: (text, pct) => {
+            setWebGpuLoadPct(pct);
+            setWebGpuStatus(text);
+          },
+          onToken: () => {},
+        });
+        const botMsg: ChatMessage = {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          modelLabel: `WebGPU (${webGpuLoadedId})`,
+          content: res.reply,
+          toolResults: res.toolResults,
+        };
+        setMessages((prev) => [...prev, botMsg]);
+        if (autoSpeak) void speakReply(res.reply);
+      } else {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messages: nextHistory.slice(-10).map((m) => ({ role: m.role, content: m.content })),
+            mode: activeMode,
+            routingMode: activeRouting,
+            provider: backend === "instant" ? "auto" : cloudProvider,
+            model: backend === "cloud" ? cloudModel : undefined,
+            apiKey: backend === "cloud" && apiKey.trim() ? apiKey.trim() : undefined,
+            allowRestricted,
+            ocrChunks: allOcrChunks.slice(0, 40),
+          }),
+        });
+        const data = (await res.json()) as {
+          reply?: string;
+          modelUsed?: string;
+          routingDecision?: CoreRoutingDecision;
+          reasoningTrace?: ObservableStepSummary[];
+          toolResults?: ToolExecutionResult[];
+          citations?: RankedSearchResult[];
+        };
+
+        const finalText =
+          data.reply ||
+          synthesizeZeroWaitReply({ query: promptText, mode: activeMode, toolResults: preToolResults }).reply;
+        const botMsg: ChatMessage = {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          modelLabel: data.modelUsed || "Sarisa Core Deterministic",
+          content: finalText,
+          routingDecision: data.routingDecision,
+          reasoningTrace: data.reasoningTrace,
+          toolResults: data.toolResults || preToolResults,
+          citations: data.citations,
+        };
+        setMessages((prev) => [...prev, botMsg]);
+        if (autoSpeak) void speakReply(finalText);
+      }
+    } catch {
+      const planned = selectToolsForPrompt(promptText, activeMode, allOcrChunks);
+      const toolResults = planned.map((t) => executeRoboticsTool(t.name, t.args, { ocrChunks: allOcrChunks }));
+      const synth = synthesizeZeroWaitReply({ query: promptText, mode: activeMode, toolResults });
       setMessages((prev) => [
         ...prev,
         {
-          id: `sys-${Date.now()}`,
+          id: `a-${Date.now()}`,
           role: "assistant",
-          content: "Browser SpeechRecognition API is unavailable in this browser. Type your prompt below or use Chrome/Edge for live Jarvis mic input.",
+          modelLabel: "SARISAGPT Offline Fallback",
+          content: synth.reply,
+          toolResults,
+          citations: synth.citations,
         },
       ]);
-      return;
-    }
-
-    stopSpeaking();
-    playJarvisHudCue("listen");
-    const rec = new SpeechRec();
-    rec.continuous = wakeWordEnabled;
-    rec.interimResults = true;
-    rec.lang = "en-US";
-
-    rec.onresult = (ev) => {
-      let finalStr = "";
-      let interimStr = "";
-      for (let i = 0; i < ev.results.length; i++) {
-        const res = ev.results[i];
-        const t = res[0]?.transcript || "";
-        if (res.isFinal) finalStr += t + " ";
-        else interimStr += t;
-      }
-
-      const combined = (finalStr || interimStr).trim();
-      setInput(combined);
-
-      if (finalStr.trim()) {
-        const cleaned = finalStr.trim();
-        if (wakeWordEnabled) {
-          const wakeMatch = cleaned.match(/(?:hey\s+)?(?:jarvis|sarisa)[,\s]+(.+)/i);
-          if (wakeMatch?.[1]) {
-            void sendMessage(wakeMatch[1].trim());
-          }
-        } else {
-          rec.stop();
-          setIsListening(false);
-          void sendMessage(cleaned);
-        }
-      }
-    };
-
-    rec.onerror = () => setIsListening(false);
-    rec.onend = () => setIsListening(false);
-    recognitionRef.current = rec;
-    rec.start();
-    setIsListening(true);
-  }, [isListening, sendMessage, wakeWordEnabled]);
-
-  const handleLoadWebGpu = async () => {
-    setBackend("webgpu");
-    try {
-      await ensureWebGpuEngine(selectedWebGpuModel, (text, pct) => {
-        setWebGpuProgress({ text, pct });
-      });
-      setWebGpuReadyId(selectedWebGpuModel);
-      setWebGpuProgress(null);
-      playJarvisHudCue("boot");
-    } catch (err) {
-      setWebGpuProgress({
-        text: err instanceof Error ? err.message : "Failed to initialize WebGPU model",
-        pct: 0,
-      });
-      playJarvisHudCue("alert");
+    } finally {
+      setIsSending(false);
     }
   };
 
-  const activeProviderCount = Object.values(serverProviders).filter(Boolean).length;
-
   return (
-    <div
-      className="min-h-screen flex flex-col"
-      onDragOver={(e) => {
-        e.preventDefault();
-        setIsDragging(true);
-      }}
-      onDragLeave={() => setIsDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setIsDragging(false);
-        if (e.dataTransfer.files?.length) void handleOcrFiles(e.dataTransfer.files);
-      }}
-    >
-      {/* Top Navigation & Mode Bar */}
-      <header className="sticky top-0 z-30 border-b border-black/10 bg-[#F4F7FB]/95 px-4 py-2.5 backdrop-blur-xl sm:px-6 dark:border-white/10 dark:bg-[#070B11]/95">
-        <div className="mx-auto flex max-w-[1460px] flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#22D3EE]/30 bg-[#0A1420] text-[#22D3EE]">
-              <Bot className="h-5 w-5" />
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Left Navigation Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 w-64 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface-strong)] p-3.5 flex flex-col transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          mobileNavOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex items-center justify-between px-1.5 pb-3 border-b border-[var(--border-subtle)]">
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-cyan-400 to-amber-400 flex items-center justify-center text-slate-950 font-bold text-sm">
+              S
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-display text-[17px] font-bold tracking-[-0.02em]">
-                  SARISAGPT<span className="text-[#E8913C]">.</span>
-                </h1>
-                <span className="hidden sm:inline-block rounded-md border border-slate-500/20 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                  RoboGPT · Open-Source
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {DINESH_PROFILE.name} · {staticCount + ocrChunks.length} RAG chunks indexed
-              </p>
+              <div className="font-display text-sm font-bold tracking-tight">SARISAGPT</div>
+              <div className="text-[10px] font-mono text-[var(--text-muted)]">v2.0 Research Lab</div>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            className="lg:hidden p-1 text-[var(--text-muted)]"
+            aria-label="Close navigation"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
-          {/* Robotics Knowledge Modes */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: "all-robotics", label: "All Robotics" },
-                { id: "sarisa-uav", label: "SARISA UAV & Defense" },
-                { id: "freelance-architect", label: "Freelance Scope" },
-                { id: "robogpt-planner", label: "RoboGPT Planner" },
-              ] as Array<{ id: SarisaMode; label: string }>
-            ).map((item) => {
-              const active = mode === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setMode(item.id)}
-                  className={`rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
-                    active
-                      ? "bg-[#0F172A] text-white dark:bg-[#22D3EE] dark:text-[#070B11] font-semibold"
-                      : "border border-black/10 text-slate-600 hover:border-[#0369A1] dark:border-white/15 dark:text-slate-300 dark:hover:border-[#22D3EE]"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
+        <nav className="mt-3 flex-1 space-y-0.5 overflow-y-auto pr-1" aria-label="Laboratory workspaces">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = section === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setSection(item.id);
+                  setMobileNavOpen(false);
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
+                  active
+                    ? "bg-cyan-500/15 text-[var(--accent-cyan)] border border-cyan-500/30"
+                    : "text-[var(--text-muted)] hover:bg-slate-500/10 hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="mt-3 border-t border-[var(--border-subtle)] pt-3 space-y-2 text-[11px]">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[var(--text-muted)]">Lab Theme</span>
+            <button
+              type="button"
+              onClick={() => setDarkMode((d) => !d)}
+              className="sr-panel inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs"
+            >
+              {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-300" /> : <Moon className="h-3.5 w-3.5" />}
+              {darkMode ? "Light" : "Dark"}
+            </button>
+          </div>
+          <div className="px-1 font-mono text-[10px] text-[var(--text-muted)]">
+            {pythonConnected ? "Python SymPy/SciPy: ONLINE" : "Amplify Serverless + WebGPU"}
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 backdrop-blur-xl">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden rounded-lg p-1.5 sr-panel-strong"
+              aria-label="Open navigation"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <span className="font-display text-sm font-semibold">
+              {NAV_ITEMS.find((i) => i.id === section)?.label}
+            </span>
           </div>
 
-          {/* Right Controls */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setStudioTab("models");
-              }}
-              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-black/10 px-3 py-1.5 font-mono text-[11px] text-[#0369A1] dark:border-white/15 dark:text-[#22D3EE] cursor-pointer"
-            >
-              <Cpu className="h-3.5 w-3.5" />
-              <span>
-                {backend === "webgpu"
-                  ? `WebGPU: ${selectedWebGpuModel.split("-q4")[0]}`
-                  : backend === "cloud"
-                  ? `SSR: ${cloudModel.split("/").pop()?.slice(0, 18)}`
-                  : "Engine: Instant Tool+RAG"}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setDark((d) => !d)}
-              aria-label="Toggle theme"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-black/10 dark:border-white/15 cursor-pointer"
-            >
-              {dark ? <Sun className="h-4 w-4 text-[#E8913C]" /> : <Moon className="h-4 w-4 text-[#0369A1]" />}
-            </button>
-
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <a
-              href={DINESH_PROFILE.siteUrl}
+              href="https://sarisarobotics.pages.dev"
               target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-full bg-[#0F172A] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#B45309] dark:bg-[#F1ECE4] dark:text-[#070B11] dark:hover:bg-[#E8913C]"
+              rel="noreferrer"
+              className="sr-panel-strong inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] hover:border-cyan-500/40"
             >
-              <span>SARISA Hub</span>
-              <ExternalLink className="h-3 w-3" />
+              SARISA Hub <ExternalLink className="h-3 w-3" />
             </a>
+            {section === "chat" && (
+              <button
+                type="button"
+                onClick={() => setShowTelemetryDrawer((v) => !v)}
+                className="sr-panel-strong rounded-lg px-2.5 py-1 text-[11px]"
+              >
+                {showTelemetryDrawer ? "Hide Voice & 3D Bay" : "Show Voice & 3D Bay"}
+              </button>
+            )}
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Drag & Drop OCR Overlay */}
-      {isDragging && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm">
-          <div className="sr-panel-strong rounded-3xl p-8 text-center">
-            <Upload className="mx-auto h-10 w-10 text-[#22D3EE]" />
-            <p className="mt-3 font-display text-xl font-bold">Drop PDF, Schematic, Image, or URDF/YAML</p>
-            <p className="mt-1 text-sm text-slate-400">
-              SARISAGPT runs local Tesseract.js + PDF.js OCR and indexes chunks into your Hybrid RAG vault.
-            </p>
-          </div>
-        </div>
-      )}
+        <main className="flex-1 p-4 sm:p-5 max-w-[1460px] w-full mx-auto">
+          {section === "home" && (
+            <HomePanel
+              onNavigate={setSection}
+              pythonConnected={pythonConnected}
+              onLaunchFlagshipChat={() => {
+                setSection("chat");
+                void sendMessage(QUICK_PROMPTS[0].prompt, "sarisa-uav", "robotics_lab");
+              }}
+            />
+          )}
 
-      {/* Main Split Workspace */}
-      <main className="mx-auto grid w-full max-w-[1460px] flex-1 grid-cols-1 gap-4 px-4 py-4 sm:px-6 lg:grid-cols-12">
-        {/* Left/Center Copilot Thread */}
-        <section className="sr-panel flex min-h-[72vh] flex-col rounded-2xl lg:col-span-8">
-          <div className="flex items-center justify-between border-b border-black/10 px-4 py-3 dark:border-white/10">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[#E8913C]" />
-              <span className="font-display text-[13.5px] font-semibold">
-                Autonomous Robotics Copilot · 12 Real-Time Tools Active
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {messages.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopSpeaking();
-                    setMessages([]);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] text-slate-500 hover:text-rose-400 cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Clear
-                </button>
-              )}
-            </div>
-          </div>
+          {section === "research" && <DeepResearchPanel />}
+          {section === "code" && <CodingWorkspacePanel />}
+          {section === "math" && <MathematicsPanel />}
+          {section === "physics" && <PhysicsPanel />}
+          {section === "robotics" && <RoboticsEkfLabPanel />}
+          {section === "experiments" && <SarisaBenchExperimentsPanel />}
+          {section === "projects" && <ProjectsPanel />}
+          {section === "models" && <ModelsManagementPanel />}
+          {section === "analytics" && <UsageCostAnalyticsPanel />}
+          {section === "settings" && (
+            <SettingsPanel
+              provider={cloudProvider}
+              setProvider={setCloudProvider}
+              cloudModel={cloudModel}
+              setCloudModel={setCloudModel}
+              apiKey={apiKey}
+              setApiKey={setApiKey}
+              allowRestricted={allowRestricted}
+              setAllowRestricted={setAllowRestricted}
+            />
+          )}
 
-          {/* Scrollable Messages */}
-          <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
-            {messages.length === 0 ? (
-              <div className="space-y-6 py-2">
-                <div className="space-y-2">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#22D3EE]">
-                    SARISAGPT · AWS AMPLIFY SSR + WEBGPU + OCR RAG
-                  </p>
-                  <h2 className="font-display text-[24px] font-bold tracking-[-0.025em] sm:text-[28px]">
-                    Complete Robotics Intelligence, Tool Execution &amp; Jarvis Voice
-                  </h2>
-                  <p className="max-w-2xl text-[14px] leading-relaxed text-slate-600 dark:text-slate-300">
-                    Grounded in <strong>{DINESH_PROJECTS.length} Dinesh working &amp; field projects</strong> (Arka Aerospace
-                    X-Terminator, Elastic Copter, Operation Sindoor, Skye Air BVLOS),{" "}
-                    <strong>{SARISA_UAS_STACKS.length} SARISA UAS stacks</strong>,{" "}
-                    <strong>{FREELANCE_PACKAGES.length} fixed-scope freelance packages</strong>, and{" "}
-                    <strong>191 RoboAtlas robotics stacks</strong> across Ground, Air, Water, Space &amp; Humanoids.
-                  </p>
-                </div>
-
-                {/* Quick Engineering Prompts */}
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {QUICK_PROMPTS.map((q) => (
-                    <button
-                      key={q.label}
-                      type="button"
-                      onClick={() => void sendMessage(q.prompt, q.mode)}
-                      className="group rounded-xl border border-black/10 bg-white/60 p-3.5 text-left transition-all hover:border-[#0369A1] dark:border-white/10 dark:bg-[#0B111A]/80 dark:hover:border-[#22D3EE] cursor-pointer"
+          {section === "knowledge" && (
+            <div className="space-y-4">
+              <div className="sr-panel rounded-2xl p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-lg font-bold flex items-center gap-2">
+                      <Layers className="h-5 w-5 text-[var(--accent-cyan)]" />
+                      Knowledge Base &amp; OCR Hybrid RAG v2
+                    </h2>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Client-private PDF.js + Tesseract.js OCR with content-fingerprint deduplication, versioning, collection filtering, and prompt-injection guards.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <select
+                      value={ragCollection}
+                      onChange={(e) => setRagCollection(e.target.value)}
+                      className="sr-panel-strong rounded-lg px-2.5 py-1.5 text-xs"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] uppercase tracking-wider text-[#E8913C]">
-                          {q.label}
-                        </span>
-                        <span className="text-xs text-slate-400 group-hover:text-[#22D3EE]">Run &rarr;</span>
-                      </div>
-                      <p className="mt-1.5 text-[12.5px] leading-snug text-slate-600 dark:text-slate-300">
-                        {q.prompt}
-                      </p>
+                      <option value="default">Collection: default</option>
+                      <option value="uav">Collection: uav</option>
+                      <option value="amr">Collection: amr</option>
+                      <option value="manipulator">Collection: manipulator</option>
+                      <option value="research">Collection: research</option>
+                      <option value="all">All Collections</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleExportRagJson}
+                      className="sr-panel-strong inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Export JSON
                     </button>
-                  ))}
-                </div>
-
-                {/* Open-Source Model Tier Summary */}
-                <div className="rounded-xl border border-black/10 bg-slate-100/70 p-4 dark:border-white/10 dark:bg-[#0A1019]/80">
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-[#22D3EE]">
-                    Max Open-Source Models Verified for AWS Amplify
-                  </p>
-                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-300">
-                    {AMPLIFY_ARCHITECTURE_LIMITS.summary}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col gap-2 ${msg.role === "user" ? "items-end" : "items-start"}`}
-                >
-                  <div
-                    className={`max-w-[94%] rounded-2xl px-4 py-3 sm:max-w-[88%] ${
-                      msg.role === "user"
-                        ? "bg-[#0F172A] text-white dark:bg-[#172536] dark:text-[#F1ECE4]"
-                        : "sr-panel-strong w-full"
-                    }`}
-                  >
-                    {msg.role === "assistant" && (
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-black/10 pb-2 dark:border-white/10">
-                        <span className="font-mono text-[10.5px] uppercase tracking-wider text-[#22D3EE]">
-                          SARISAGPT · {msg.modelLabel || "Tool+RAG"}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (isSpeaking) {
-                                stopSpeaking();
-                                setIsSpeaking(false);
-                              } else {
-                                void speakWithJarvisVoice({
-                                  text: msg.content,
-                                  profile: voiceProfile,
-                                  useKokoroNeural,
-                                  onStart: () => setIsSpeaking(true),
-                                  onEnd: () => setIsSpeaking(false),
-                                  onStatus: setKokoroStatus,
-                                });
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-slate-400 hover:text-[#22D3EE] cursor-pointer"
-                          >
-                            {isSpeaking ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-                            <span>{isSpeaking ? "Stop" : "Speak"}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => copySnippet(msg.id, msg.content)}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-slate-400 hover:text-[#E8913C] cursor-pointer"
-                          >
-                            {copiedId === msg.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                            <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Real-time Tool Execution Cards */}
-                    {msg.toolResults && msg.toolResults.length > 0 && (
-                      <div className="mb-3 space-y-1.5">
-                        {msg.toolResults.map((tool) => (
-                          <details
-                            key={tool.id}
-                            className="rounded-xl border border-black/10 bg-slate-50/70 px-3 py-2 text-[12px] dark:border-white/10 dark:bg-[#070B11]/75"
-                          >
-                            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-mono text-[11px]">
-                              <span className="flex items-center gap-1.5 text-[#E8913C]">
-                                <Wrench className="h-3 w-3" />
-                                <span>{tool.name}</span>
-                              </span>
-                              <span className="truncate text-slate-500 dark:text-slate-400">
-                                {tool.summary} · {tool.durationMs}ms
-                              </span>
-                            </summary>
-                            <pre className="mt-2 max-h-44 overflow-auto rounded-lg bg-[#0A1019] p-2.5 text-[11px] text-slate-200">
-                              {JSON.stringify(tool.data, null, 2)}
-                            </pre>
-                          </details>
-                        ))}
-                      </div>
-                    )}
-
-                    <MarkdownMessage content={msg.content} />
-
-                    {/* Grounded Citations */}
-                    {msg.citations && msg.citations.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-1.5 border-t border-black/10 pt-2.5 dark:border-white/10">
-                        {msg.citations.slice(0, 4).map((c) => (
-                          <span
-                            key={c.id}
-                            className="inline-flex items-center gap-1 rounded-md border border-black/10 px-2 py-0.5 font-mono text-[10px] text-slate-500 dark:border-white/10 dark:text-slate-300"
-                          >
-                            <FileText className="h-2.5 w-2.5 text-[#22D3EE]" />
-                            {c.title.slice(0, 34)}
-                            {c.page ? ` (p.${c.page})` : ""}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 </div>
-              ))
-            )}
-            <div ref={chatEndRef} />
-          </div>
 
-          {/* Bottom Composer */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendMessage();
-            }}
-            className="border-t border-black/10 p-3 sm:p-4 dark:border-white/10"
-          >
-            {webGpuProgress && (
-              <div className="mb-2.5 rounded-xl border border-[#22D3EE]/30 bg-[#0A1420] px-3 py-2 text-[11.5px] text-[#22D3EE]">
-                <div className="flex items-center justify-between font-mono">
-                  <span className="truncate">{webGpuProgress.text}</span>
-                  <span>{webGpuProgress.pct}%</span>
-                </div>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full bg-[#22D3EE] transition-all"
-                    style={{ width: `${webGpuProgress.pct}%` }}
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  className="cursor-pointer rounded-xl border border-dashed border-cyan-500/40 bg-cyan-500/5 p-6 text-center hover:bg-cyan-500/10"
+                >
+                  <Upload className="mx-auto h-6 w-6 text-[var(--accent-cyan)]" />
+                  <p className="mt-2 text-xs font-medium">
+                    Drop or click to OCR &amp; index PDF datasheets, URDF/YAML/Python files, or diagrams (max 25 MB)
+                  </p>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => void handleUploadFiles(e.target.files)}
                   />
                 </div>
-              </div>
-            )}
-
-            <div className="flex items-end gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md,.urdf,.xacro,.yaml,.yml,.params,.log,.py,.cpp,.json"
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files?.length) void handleOcrFiles(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                title="Upload PDF, diagram image, URDF, or logs for OCR RAG"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/10 text-slate-600 hover:border-[#0369A1] hover:text-[#0369A1] dark:border-white/15 dark:text-slate-300 dark:hover:border-[#22D3EE] dark:hover:text-[#22D3EE] cursor-pointer"
-              >
-                <Paperclip className="h-4.5 w-4.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleListening}
-                title={isListening ? "Stop Jarvis Mic" : "Speak to SARISAGPT"}
-                className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
-                  isListening
-                    ? "border-[#E8913C] bg-[#E8913C]/20 text-[#E8913C]"
-                    : "border-black/10 text-slate-600 hover:border-[#0369A1] dark:border-white/15 dark:text-slate-300 dark:hover:border-[#22D3EE]"
-                }`}
-              >
-                {isListening ? <MicOff className="h-4.5 w-4.5" /> : <Mic className="h-4.5 w-4.5" />}
-              </button>
-
-              <textarea
-                rows={1}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void sendMessage();
-                  }
-                }}
-                placeholder="Ask about Dinesh's projects, UAV sizing, NED<->ENU math, ROS 2 stacks, or uploaded OCR PDFs..."
-                className="min-h-[44px] max-h-32 flex-1 resize-none rounded-xl border border-black/10 bg-white/80 px-3.5 py-2.5 text-[13.5px] outline-none focus:border-[#0369A1] dark:border-white/15 dark:bg-[#0B111A]/85 dark:focus:border-[#22D3EE]"
-              />
-
-              <button
-                type="submit"
-                disabled={isGenerating || !input.trim()}
-                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 font-display text-[13px] font-semibold text-white transition-colors hover:bg-[#B45309] disabled:opacity-45 dark:bg-[#22D3EE] dark:text-[#070B11] dark:hover:bg-[#E8913C] cursor-pointer"
-              >
-                <Send className="h-4 w-4" />
-                <span className="hidden sm:inline">{isGenerating ? "Running" : "Send"}</span>
-              </button>
-            </div>
-          </form>
-        </section>
-
-        {/* Right Tactical Drawer: Jarvis Voice / OCR RAG / Models & 3D Bay */}
-        <aside className="sr-panel flex flex-col rounded-2xl lg:col-span-4">
-          <div className="grid grid-cols-3 border-b border-black/10 p-1.5 dark:border-white/10">
-            {(
-              [
-                { id: "voice", label: "Jarvis Voice" },
-                { id: "ocr", label: `OCR RAG (${ocrDocs.length})` },
-                { id: "models", label: "Models & 3D" },
-              ] as Array<{ id: StudioTab; label: string }>
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setStudioTab(t.id)}
-                className={`rounded-xl py-2 text-[12px] font-semibold transition-colors cursor-pointer ${
-                  studioTab === t.id
-                    ? "bg-[#0F172A] text-white dark:bg-[#172536] dark:text-[#22D3EE]"
-                    : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex-1 space-y-4 overflow-y-auto p-4">
-            {/* TAB 1: JARVIS CUSTOMIZABLE VOICE STUDIO */}
-            {studioTab === "voice" && (
-              <div className="space-y-4">
-                <JarvisOrb
-                  speaking={isSpeaking}
-                  listening={isListening}
-                  activeLabel={voiceProfile.label}
-                />
-
-                <div className="space-y-2">
-                  <label className="block font-mono text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Voice Persona Preset
-                  </label>
-                  <select
-                    value={voiceProfile.id}
-                    onChange={(e) => {
-                      const found = JARVIS_VOICE_PRESETS.find((p) => p.id === e.target.value);
-                      if (found) setVoiceProfile(found);
-                    }}
-                    className="w-full rounded-xl border border-black/10 bg-white/80 px-3 py-2 text-[13px] dark:border-white/15 dark:bg-[#0B111A]"
-                  >
-                    {JARVIS_VOICE_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
-                    {voiceProfile.description}
-                  </p>
-                </div>
-
-                {/* Pitch & Speed Sliders */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="flex justify-between font-mono text-[11px]">
-                      <span>Pitch</span>
-                      <span>{voiceProfile.pitch.toFixed(2)}x</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0.75"
-                      max="1.25"
-                      step="0.02"
-                      value={voiceProfile.pitch}
-                      onChange={(e) =>
-                        setVoiceProfile((p) => ({ ...p, pitch: Number(e.target.value) }))
-                      }
-                      className="mt-1 w-full accent-[#22D3EE]"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex justify-between font-mono text-[11px]">
-                      <span>Speed</span>
-                      <span>{voiceProfile.rate.toFixed(2)}x</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0.80"
-                      max="1.35"
-                      step="0.02"
-                      value={voiceProfile.rate}
-                      onChange={(e) =>
-                        setVoiceProfile((p) => ({ ...p, rate: Number(e.target.value) }))
-                      }
-                      className="mt-1 w-full accent-[#E8913C]"
-                    />
-                  </div>
-                </div>
-
-                {/* Voice Customization Toggles */}
-                <div className="space-y-2 rounded-xl border border-black/10 p-3 text-[12.5px] dark:border-white/10">
-                  <label className="flex items-center justify-between cursor-pointer">
-                    <span>Auto-Speak Copilot Replies</span>
-                    <input
-                      type="checkbox"
-                      checked={autoSpeak}
-                      onChange={(e) => setAutoSpeak(e.target.checked)}
-                      className="accent-[#22D3EE]"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between cursor-pointer">
-                    <span>Jarvis HUD Acoustic Filter</span>
-                    <input
-                      type="checkbox"
-                      checked={voiceProfile.jarvisFilter}
-                      onChange={(e) =>
-                        setVoiceProfile((p) => ({ ...p, jarvisFilter: e.target.checked }))
-                      }
-                      className="accent-[#22D3EE]"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between cursor-pointer">
-                    <span>Wake Word (&ldquo;Jarvis&rdquo; / &ldquo;Sarisa&rdquo;)</span>
-                    <input
-                      type="checkbox"
-                      checked={wakeWordEnabled}
-                      onChange={(e) => setWakeWordEnabled(e.target.checked)}
-                      className="accent-[#E8913C]"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between cursor-pointer">
-                    <span>Kokoro-82M Open Neural TTS</span>
-                    <input
-                      type="checkbox"
-                      checked={useKokoroNeural}
-                      onChange={(e) => {
-                        setUseKokoroNeural(e.target.checked);
-                        if (e.target.checked) void preloadKokoroNeuralTts(setKokoroStatus);
-                      }}
-                      className="accent-[#22D3EE]"
-                    />
-                  </label>
-                  <p className="font-mono text-[10.5px] text-slate-400">{kokoroStatus}</p>
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playJarvisHudCue("boot");
-                      void speakWithJarvisVoice({
-                        text: `SARISAGPT telemetry online. All twelve robotics tools and ${staticCount + ocrChunks.length} knowledge chunks are standing by for Sarisa Sai Dinesh.`,
-                        profile: voiceProfile,
-                        useKokoroNeural,
-                        onStart: () => setIsSpeaking(true),
-                        onEnd: () => setIsSpeaking(false),
-                        onStatus: setKokoroStatus,
-                      });
-                    }}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0F172A] py-2.5 text-[12.5px] font-semibold text-white hover:bg-[#B45309] dark:bg-[#22D3EE] dark:text-[#070B11] dark:hover:bg-[#E8913C] cursor-pointer"
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    Test Jarvis Voice
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopSpeaking();
-                      setIsSpeaking(false);
-                    }}
-                    className="inline-flex items-center justify-center rounded-xl border border-black/10 px-3 py-2.5 text-[12.5px] dark:border-white/15 cursor-pointer"
-                  >
-                    <Square className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 2: BEST OPEN-SOURCE OCR + HYBRID RAG VAULT */}
-            {studioTab === "ocr" && (
-              <div className="space-y-4">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#0369A1]/40 bg-slate-100/60 p-5 text-center transition-colors hover:border-[#22D3EE] dark:border-[#22D3EE]/35 dark:bg-[#0A1019]/75 cursor-pointer"
-                >
-                  <Upload className="h-6 w-6 text-[#22D3EE]" />
-                  <span className="mt-2 font-display text-[13.5px] font-semibold">
-                    Upload PDF, Diagram Image, URDF or Log
-                  </span>
-                  <span className="mt-0.5 text-[11.5px] text-slate-500 dark:text-slate-400">
-                    Runs PDF.js + Tesseract.js OCR privately in browser &rarr; IndexedDB Hybrid RAG
-                  </span>
-                </button>
 
                 {ocrProgress && (
-                  <div className="rounded-xl border border-[#22D3EE]/30 bg-[#0A1420] p-3 text-[11.5px] text-[#22D3EE]">
-                    <div className="flex justify-between font-mono">
-                      <span className="truncate">{ocrProgress.stage}</span>
-                      <span>{ocrProgress.progressPct}%</span>
-                    </div>
-                    <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-800">
-                      <div
-                        className="h-full rounded-full bg-[#22D3EE]"
-                        style={{ width: `${ocrProgress.progressPct}%` }}
-                      />
-                    </div>
+                  <div className="rounded-lg bg-cyan-500/10 px-3 py-2 text-xs text-cyan-300">
+                    {ocrProgress.stage} · {ocrProgress.progressPct}%
+                  </div>
+                )}
+                {uploadError && <p className="text-xs text-rose-400">{uploadError}</p>}
+
+                <div className="flex gap-2">
+                  <input
+                    value={ragSearchQuery}
+                    onChange={(e) => setRagSearchQuery(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && handleRagSearch()}
+                    placeholder="Test Hybrid RRF Search across RoboAtlas + uploaded OCR chunks..."
+                    className="sr-panel-strong flex-1 rounded-xl px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleRagSearch}
+                    className="rounded-xl bg-[var(--accent-cyan)] px-4 py-2 text-xs font-semibold text-slate-950"
+                  >
+                    Query RAG
+                  </button>
+                </div>
+
+                {ragSearchResults.length > 0 && (
+                  <div className="space-y-2">
+                    {ragSearchResults.map((hit) => (
+                      <div key={hit.id} className="sr-panel-strong rounded-xl p-3 text-xs space-y-1">
+                        <div className="flex items-center justify-between font-semibold">
+                          <span>{hit.title}</span>
+                          <span className="font-mono text-[10px] text-[var(--accent-cyan)]">
+                            {hit.matchedBy} · {hit.score}
+                          </span>
+                        </div>
+                        <p className="text-[var(--text-muted)] line-clamp-3">{hit.text}</p>
+                      </div>
+                    ))}
                   </div>
                 )}
 
-                {ocrError && (
-                  <p className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-2.5 text-[12px] text-rose-300">
-                    {ocrError}
-                  </p>
-                )}
-
-                <div className="space-y-2 rounded-xl border border-black/10 p-3 text-[12px] dark:border-white/10">
-                  <label className="flex items-center justify-between gap-2 cursor-pointer">
-                    <span>Transformers.js Dense Vector Embeddings</span>
-                    <input
-                      type="checkbox"
-                      checked={enableVectorRag}
-                      onChange={(e) => setEnableVectorRag(e.target.checked)}
-                      className="accent-[#22D3EE]"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between gap-2 cursor-pointer">
-                    <span>Cloud Vision OCR (Qwen2.5-VL-72B if key set)</span>
-                    <input
-                      type="checkbox"
-                      checked={enableCloudVlmOcr}
-                      onChange={(e) => setEnableCloudVlmOcr(e.target.checked)}
-                      className="accent-[#E8913C]"
-                    />
-                  </label>
-                </div>
-
                 <div className="space-y-2">
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
-                    Indexed Vault ({ocrDocs.length} docs · {ocrChunks.length} chunks)
-                  </p>
-                  {ocrDocs.length === 0 ? (
-                    <p className="text-[12px] text-slate-500 dark:text-slate-400">
-                      Preloaded with {staticCount} robotics &amp; project chunks. Drop any schematic, datasheet PDF, or log above to query it immediately.
-                    </p>
-                  ) : (
-                    ocrDocs.map((d) => (
-                      <div
-                        key={d.docId}
-                        className="flex items-start justify-between gap-2 rounded-xl border border-black/10 p-2.5 text-[12px] dark:border-white/10"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold">{d.filename}</p>
-                          <p className="font-mono text-[10.5px] text-[#22D3EE]">
-                            {d.ocrEngine} · {d.pageCount}p · {d.avgConfidence}% conf
-                          </p>
+                  <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Indexed Documents ({ocrDocs.length})
+                  </h3>
+                  {ocrDocs.map((doc) => (
+                    <div key={doc.docId} className="sr-panel-strong rounded-xl p-3 flex items-center justify-between text-xs">
+                      <div>
+                        <div className="font-semibold flex items-center gap-1.5">
+                          <FileText className="h-3.5 w-3.5 text-[var(--accent-cyan)]" />
+                          {doc.filename}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteOcrDoc(d.docId)}
-                          className="text-slate-400 hover:text-rose-400 cursor-pointer"
-                          aria-label={`Delete ${d.filename}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="text-[11px] text-[var(--text-muted)]">
+                          {doc.pageCount} page(s) · {doc.ocrEngine} · {doc.avgConfidence}% conf
+                        </div>
                       </div>
-                    ))
-                  )}
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteOcrDoc(doc.docId)}
+                        className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/10"
+                        aria-label={`Delete ${doc.filename}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-            {/* TAB 3: OPEN-SOURCE MODELS & 3D TELEMETRY BAY */}
-            {studioTab === "models" && (
-              <div className="space-y-4">
-                <TelemetryBay3D vehicle={bayVehicle} />
-
-                <div className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      { id: "multirotor", label: "Multirotor" },
-                      { id: "interceptor", label: "X-Terminator" },
-                      { id: "vtol", label: "VTOL" },
-                      { id: "fixed_wing", label: "Fixed-Wing" },
-                      { id: "amr", label: "Ground AMR" },
-                    ] as Array<{ id: BayVehicleMode; label: string }>
-                  ).map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={() => setBayVehicle(v.id)}
-                      className={`rounded-lg px-2.5 py-1 font-mono text-[10.5px] cursor-pointer ${
-                        bayVehicle === v.id
-                          ? "bg-[#22D3EE] text-[#070B11] font-bold"
-                          : "border border-black/10 text-slate-400 dark:border-white/15"
-                      }`}
+          {section === "chat" && (
+            <div className="grid gap-4 xl:grid-cols-12">
+              <div className={`${showTelemetryDrawer ? "xl:col-span-8" : "xl:col-span-12"} flex flex-col gap-3`}>
+                {/* Routing & Backend Control Bar */}
+                <div className="sr-panel rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={routingMode}
+                      onChange={(e) => setRoutingMode(e.target.value as CoreRoutingMode)}
+                      className="sr-panel-strong rounded-lg px-2.5 py-1.5 font-medium text-xs"
+                      aria-label="Sarisa Core routing mode"
                     >
-                      {v.label}
+                      {CORE_ROUTING_MODES.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          Mode: {m.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={mode}
+                      onChange={(e) => setMode(e.target.value as SarisaMode)}
+                      className="sr-panel-strong rounded-lg px-2.5 py-1.5 text-xs"
+                      aria-label="Robotics domain specialization"
+                    >
+                      <option value="all-robotics">Domain: All Robotics</option>
+                      <option value="sarisa-uav">Domain: Aerial / UAV</option>
+                      <option value="freelance-architect">Domain: Dinesh &amp; Freelance</option>
+                      <option value="robogpt-planner">Domain: RoboGPT &amp; Kinematics</option>
+                    </select>
+
+                    <select
+                      value={backend}
+                      onChange={(e) => setBackend(e.target.value as EngineBackend)}
+                      className="sr-panel-strong rounded-lg px-2.5 py-1.5 text-xs"
+                      aria-label="Execution engine"
+                    >
+                      <option value="instant">Engine: Sarisa Core Gateway</option>
+                      <option value="cloud">Engine: Explicit Cloud LLM</option>
+                      <option value="webgpu">Engine: Browser WebGPU ({webGpuLoadedId ? "Ready" : "Load Required"})</option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setAutoSpeak((s) => !s)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs ${
+                      autoSpeak ? "bg-cyan-500/20 text-[var(--accent-cyan)]" : "sr-panel-strong"
+                    }`}
+                  >
+                    {autoSpeak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                    Auto-Voice
+                  </button>
+                </div>
+
+                {/* Quick Laboratory Prompts */}
+                <div className="flex flex-wrap gap-2">
+                  {QUICK_PROMPTS.map((qp) => (
+                    <button
+                      key={qp.label}
+                      type="button"
+                      onClick={() => void sendMessage(qp.prompt, qp.mode, qp.routing)}
+                      className="sr-panel rounded-xl px-3 py-1.5 text-[11px] font-medium hover:border-cyan-500/40"
+                    >
+                      <Sparkles className="mr-1 inline h-3 w-3 text-[var(--accent-cyan)]" />
+                      {qp.label}
                     </button>
                   ))}
                 </div>
 
-                {/* Compute Tier Selector */}
-                <div className="space-y-2">
-                  <label className="block font-mono text-[11px] uppercase tracking-wider text-slate-400">
-                    Open-Source AI Runtime
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        { id: "instant", label: "Instant RAG" },
-                        { id: "webgpu", label: "WebGPU LLM" },
-                        { id: "cloud", label: "Cloud SSR" },
-                      ] as Array<{ id: EngineBackend; label: string }>
-                    ).map((b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setBackend(b.id)}
-                        className={`rounded-xl py-2 text-[11.5px] font-semibold cursor-pointer ${
-                          backend === b.id
-                            ? "bg-[#E8913C] text-[#070B11]"
-                            : "border border-black/10 text-slate-400 dark:border-white/15"
-                        }`}
-                      >
-                        {b.label}
-                      </button>
-                    ))}
-                  </div>
+                {/* Message Feed */}
+                <div className="sr-panel rounded-2xl p-4 space-y-4 min-h-[420px] max-h-[600px] overflow-y-auto">
+                  {messages.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`rounded-2xl p-3.5 ${
+                        m.role === "user"
+                          ? "ml-auto max-w-[86%] bg-cyan-500/15 border border-cyan-500/30"
+                          : "mr-auto max-w-[94%] sr-panel-strong"
+                      }`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                        <span className="font-semibold">
+                          {m.role === "user" ? "Engineer" : m.modelLabel || "SARISAGPT"}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {m.role === "assistant" && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => (isSpeaking ? stopSpeaking() : void speakReply(m.content))}
+                                className="hover:text-[var(--accent-cyan)]"
+                                title="Speak with Jarvis Voice"
+                              >
+                                {isSpeaking ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void navigator.clipboard?.writeText(m.content);
+                                  setCopiedId(m.id);
+                                  setTimeout(() => setCopiedId(null), 1200);
+                                }}
+                                className="hover:text-[var(--accent-cyan)]"
+                                title="Copy message"
+                              >
+                                {copiedId === m.id ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <MarkdownMessage content={m.content} />
+
+                      {m.reasoningTrace && m.reasoningTrace.length > 0 && (
+                        <div className="mt-3 border-t border-[var(--border-subtle)] pt-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenTraceIds((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-cyan)]"
+                          >
+                            {openTraceIds[m.id] ? (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            )}
+                            12-Step Observable Workflow &amp; Mode Trace ({m.routingDecision?.resolvedMode})
+                          </button>
+                          {openTraceIds[m.id] && (
+                            <div className="mt-2 space-y-1 text-[11px]">
+                              {m.reasoningTrace.map((st) => (
+                                <div key={st.stepNumber} className="flex gap-2 text-[var(--text-muted)]">
+                                  <span className="font-mono text-cyan-400">#{st.stepNumber}</span>
+                                  <span>
+                                    <strong>{st.name}:</strong> {st.summary}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {m.toolResults && m.toolResults.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {m.toolResults.map((tr, i) => (
+                            <span
+                              key={i}
+                              className="inline-flex items-center gap-1 rounded-md bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] text-cyan-300"
+                            >
+                              <Wrench className="h-3 w-3" /> {tr.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  {isSending && (
+                    <div className="sr-panel-strong rounded-2xl p-3 text-xs text-[var(--accent-cyan)]">
+                      Executing Sarisa Core routing &amp; domain tools...
+                    </div>
+                  )}
+                  <div ref={chatEndRef} />
                 </div>
 
-                {backend === "webgpu" && (
-                  <div className="space-y-2.5 rounded-xl border border-black/10 p-3 text-[12px] dark:border-white/10">
-                    <p className="font-mono text-[10.5px] text-[#22D3EE]">
-                      GPU: {webGpuInfo.adapterName}
-                    </p>
+                {/* Chat Composer */}
+                <div className="sr-panel rounded-2xl p-3 flex flex-col gap-2">
+                  <div className="flex items-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSection("knowledge")}
+                      className="sr-panel-strong rounded-xl p-2.5 text-[var(--text-muted)] hover:text-[var(--accent-cyan)]"
+                      title="Open Knowledge Base & OCR Upload"
+                    >
+                      <Paperclip className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleMic}
+                      className={`rounded-xl p-2.5 ${
+                        isListening ? "bg-rose-500 text-white" : "sr-panel-strong text-[var(--text-muted)]"
+                      }`}
+                      title="Voice Input (Speech-to-Text)"
+                    >
+                      {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                    </button>
+                    <textarea
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          void sendMessage();
+                        }
+                      }}
+                      rows={2}
+                      placeholder="Ask SarisaGPT about UAV EKF, ROS 2 code, Math/Physics derivations, OCR docs, or Dinesh's stacks..."
+                      className="sr-panel-strong flex-1 resize-none rounded-xl px-3.5 py-2 text-sm outline-none focus:border-cyan-500/50"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void sendMessage()}
+                      disabled={isSending || !input.trim()}
+                      className="rounded-xl bg-[var(--accent-cyan)] px-4 py-2.5 text-xs font-semibold text-slate-950 disabled:opacity-50"
+                    >
+                      <Send className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Jarvis Voice Studio + 3D Telemetry + WebGPU Quick Controls */}
+              {showTelemetryDrawer && (
+                <div className="xl:col-span-4 space-y-4">
+                  <div className="sr-panel rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-display text-sm font-bold">Jarvis Voice Studio</h3>
+                      <button
+                        type="button"
+                        onClick={() => setUseKokoroNeural((v) => !v)}
+                        className="font-mono text-[10px] text-[var(--accent-cyan)] hover:underline"
+                      >
+                        {useKokoroNeural ? (kokoroReady ? "Kokoro-82M ON" : "Kokoro Neural") : "Web Speech"}
+                      </button>
+                    </div>
+                    <JarvisOrb
+                      speaking={isSpeaking}
+                      listening={isListening}
+                      activeLabel={voiceProfile.label}
+                    />
+                    <div className="grid gap-2 text-xs">
+                      <select
+                        value={voiceProfile.id}
+                        onChange={(e) => {
+                          const found = JARVIS_VOICE_PRESETS.find((v) => v.id === e.target.value);
+                          if (found) setVoiceProfile(found);
+                        }}
+                        className="sr-panel-strong rounded-lg px-2.5 py-1.5 text-xs"
+                      >
+                        {JARVIS_VOICE_PRESETS.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void speakReply("Sarisa Robotics flight systems online.")}
+                          className="sr-panel-strong flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium inline-flex items-center justify-center gap-1"
+                        >
+                          <Play className="h-3 w-3" /> Test Voice
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await preloadKokoroNeuralTts(setKokoroStatus);
+                            setKokoroReady(true);
+                          }}
+                          className="sr-panel-strong flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium"
+                        >
+                          Preload Kokoro-82M
+                        </button>
+                      </div>
+                      {kokoroStatus && <p className="text-[10px] text-[var(--text-muted)]">{kokoroStatus}</p>}
+                    </div>
+                  </div>
+
+                  <div className="sr-panel rounded-2xl p-4 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-display font-bold">Browser WebGPU Local Engine</span>
+                      <span className="font-mono text-[10px] text-[var(--accent-cyan)]">
+                        {webGpuReady.supported ? "WebGPU OK" : "No WebGPU"}
+                      </span>
+                    </div>
                     <select
                       value={selectedWebGpuModel}
                       onChange={(e) => setSelectedWebGpuModel(e.target.value)}
-                      className="w-full rounded-lg border border-black/10 bg-white/80 px-2.5 py-2 text-[12px] dark:border-white/15 dark:bg-[#0B111A]"
+                      className="sr-panel-strong w-full rounded-lg px-2.5 py-1.5 text-xs"
                     >
                       {WEBGPU_MODELS.map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.label} ({(m.vramMb / 1024).toFixed(1)}GB VRAM)
+                          {m.label} ({m.params})
                         </option>
                       ))}
                     </select>
                     <button
                       type="button"
-                      disabled={!webGpuInfo.supported}
-                      onClick={handleLoadWebGpu}
-                      className="w-full rounded-xl bg-[#0F172A] py-2 text-[12px] font-semibold text-white disabled:opacity-40 dark:bg-[#22D3EE] dark:text-[#070B11] cursor-pointer"
+                      disabled={!webGpuReady.supported}
+                      onClick={() => void handleLoadWebGpu()}
+                      className="w-full rounded-lg bg-[var(--accent-cyan)] px-3 py-1.5 text-xs font-semibold text-slate-950 disabled:opacity-40"
                     >
-                      {webGpuReadyId === selectedWebGpuModel
-                        ? "Model Cached & Loaded in WebGPU"
-                        : "Load & Cache Open-Source Weights"}
+                      {webGpuLoadedId === selectedWebGpuModel
+                        ? "WebGPU Active"
+                        : webGpuLoadPct > 0 && webGpuLoadPct < 100
+                          ? `Loading ${webGpuLoadPct}%...`
+                          : "Load Local WebGPU Model"}
                     </button>
+                    <p className="text-[10px] text-[var(--text-muted)]">{webGpuStatus}</p>
                   </div>
-                )}
 
-                {backend === "cloud" && (
-                  <div className="space-y-2.5 rounded-xl border border-black/10 p-3 text-[12px] dark:border-white/10">
-                    <p className="font-mono text-[10.5px] text-[#22D3EE]">
-                      Server Amplify keys configured: {activeProviderCount} (or supply session key below)
-                    </p>
-                    <select
-                      value={cloudProvider}
-                      onChange={(e) =>
-                        setCloudProvider(e.target.value as "auto" | "huggingface" | "openrouter" | "groq" | "custom")
-                      }
-                      className="w-full rounded-lg border border-black/10 bg-white/80 px-2.5 py-1.5 text-[12px] dark:border-white/15 dark:bg-[#0B111A]"
-                    >
-                      <option value="auto">Auto (Use Amplify Env Vars)</option>
-                      <option value="huggingface">Hugging Face Router (Qwen3-235B / DeepSeek-V3)</option>
-                      <option value="openrouter">OpenRouter (Open-Weights)</option>
-                      <option value="groq">Groq LPU (Llama 4 Maverick)</option>
-                      <option value="custom">Self-Hosted vLLM / Ollama URL</option>
-                    </select>
-
-                    <select
-                      value={cloudModel}
-                      onChange={(e) => setCloudModel(e.target.value)}
-                      className="w-full rounded-lg border border-black/10 bg-white/80 px-2.5 py-1.5 text-[12px] dark:border-white/15 dark:bg-[#0B111A]"
-                    >
-                      {CLOUD_OPENSOURCE_MODELS.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.label} · {m.params}
-                        </option>
-                      ))}
-                    </select>
-
-                    {cloudProvider === "custom" && (
-                      <input
-                        type="url"
-                        value={customBaseUrl}
-                        onChange={(e) => setCustomBaseUrl(e.target.value)}
-                        placeholder="https://your-vllm-or-ollama-host/v1"
-                        className="w-full rounded-lg border border-black/10 bg-white/80 px-2.5 py-1.5 text-[12px] dark:border-white/15 dark:bg-[#0B111A]"
-                      />
-                    )}
-
-                    <input
-                      type="password"
-                      value={cloudApiKey}
-                      onChange={(e) => setCloudApiKey(e.target.value)}
-                      placeholder="Optional session API key (if not set in Amplify env)"
-                      className="w-full rounded-lg border border-black/10 bg-white/80 px-2.5 py-1.5 text-[12px] dark:border-white/15 dark:bg-[#0B111A]"
-                    />
+                  <div className="sr-panel rounded-2xl p-3">
+                    <TelemetryBay3D vehicle={bayVehicle} />
                   </div>
-                )}
-
-                <div className="rounded-xl border border-black/10 p-3 text-[11.5px] text-slate-500 dark:border-white/10 dark:text-slate-400">
-                  <div className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase text-[#E8913C]">
-                    <Layers className="h-3.5 w-3.5" />
-                    AWS Amplify SSR Bounds
-                  </div>
-                  <p className="mt-1">
-                    512 MB bundle · 2,048 MB RAM · 60s timeout. Local WebGPU + Tesseract OCR + IndexedDB RAG execute completely inside the client tab with zero server overhead.
-                  </p>
                 </div>
-              </div>
-            )}
-          </div>
-        </aside>
-      </main>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

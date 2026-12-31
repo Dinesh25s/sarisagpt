@@ -1,9 +1,14 @@
 import type { KnowledgeChunk } from "./knowledge-base";
+import { sanitizeUntrustedText } from "./security-guards";
 
 export interface OcrDocumentChunk {
   id: string;
   docId: string;
   filename: string;
+  collection?: string;
+  sha256?: string;
+  version?: number;
+  tags?: string[];
   page: number;
   text: string;
   confidence?: number;
@@ -17,8 +22,12 @@ export interface RankedSearchResult {
   sourceLabel: string;
   category: string;
   domain: string;
+  collection?: string;
+  version?: number;
   url?: string;
   text: string;
+  wrappedText?: string;
+  injectionDetected?: boolean;
   score: number;
   matchedBy: "hybrid_rrf" | "bm25" | "semantic_vector";
   page?: number;
@@ -52,9 +61,26 @@ export function cosineSimilarity(a: number[], b: number[]): number {
   return denom > 0 ? dot / denom : 0;
 }
 
+/** Deterministic FNV-1a hex digest usable cleanly in browser + Node + Edge. */
+export function computeContentFingerprint(text: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + i;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
 export function chunkDocumentText(params: {
   docId: string;
   filename: string;
+  collection?: string;
+  version?: number;
+  tags?: string[];
   pages: Array<{ page: number; text: string; confidence?: number }>;
   chunkSize?: number;
   overlap?: number;
@@ -63,6 +89,8 @@ export function chunkDocumentText(params: {
   const overlap = params.overlap ?? 160;
   const chunks: OcrDocumentChunk[] = [];
   const createdAt = new Date().toISOString();
+  const fullJoined = params.pages.map((p) => p.text).join("\n");
+  const digest = computeContentFingerprint(fullJoined);
 
   for (const p of params.pages) {
     const clean = p.text.replace(/\s+/g, " ").trim();
@@ -73,6 +101,10 @@ export function chunkDocumentText(params: {
         id: `${params.docId}-p${p.page}-c0`,
         docId: params.docId,
         filename: params.filename,
+        collection: params.collection || "default",
+        sha256: digest,
+        version: params.version ?? 1,
+        tags: params.tags ?? [],
         page: p.page,
         text: clean,
         confidence: p.confidence,
@@ -91,6 +123,10 @@ export function chunkDocumentText(params: {
           id: `${params.docId}-p${p.page}-c${idx}`,
           docId: params.docId,
           filename: params.filename,
+          collection: params.collection || "default",
+          sha256: digest,
+          version: params.version ?? 1,
+          tags: params.tags ?? [],
           page: p.page,
           text: slice,
           confidence: p.confidence,
@@ -105,8 +141,55 @@ export function chunkDocumentText(params: {
   return chunks;
 }
 
+export function deduplicateAndVersionChunks(
+  existingChunks: OcrDocumentChunk[],
+  incomingChunks: OcrDocumentChunk[],
+): { merged: OcrDocumentChunk[]; duplicateSkipped: boolean; assignedVersion: number } {
+  if (!incomingChunks.length) {
+    return { merged: existingChunks, duplicateSkipped: true, assignedVersion: 1 };
+  }
+  const targetFile = incomingChunks[0].filename;
+  const targetCollection = incomingChunks[0].collection || "default";
+  const targetHash = incomingChunks[0].sha256;
+
+  const sameFileChunks = existingChunks.filter(
+    (c) => c.filename === targetFile && (c.collection || "default") === targetCollection,
+  );
+  if (sameFileChunks.some((c) => c.sha256 && targetHash && c.sha256 === targetHash)) {
+    return {
+      merged: existingChunks,
+      duplicateSkipped: true,
+      assignedVersion: sameFileChunks[0].version ?? 1,
+    };
+  }
+  const maxVer = sameFileChunks.reduce((acc, c) => Math.max(acc, c.version ?? 1), 0);
+  const nextVer = maxVer + 1;
+  const stamped = incomingChunks.map((c) => ({ ...c, version: nextVer }));
+  return {
+    merged: [...existingChunks, ...stamped],
+    duplicateSkipped: false,
+    assignedVersion: nextVer,
+  };
+}
+
+export function exportOcrChunksAsJson(chunks: OcrDocumentChunk[], collection?: string): string {
+  const filtered = collection
+    ? chunks.filter((c) => (c.collection || "default") === collection)
+    : chunks;
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      collection: collection || "all",
+      chunkCount: filtered.length,
+      chunks: filtered,
+    },
+    null,
+    2,
+  );
+}
+
 /**
- * Hybrid BM25 + Cosine Vector Similarity fused with Reciprocal Rank Fusion (RRF).
+ * Hybrid BM25 + Cosine Vector Similarity fused with Reciprocal Rank Fusion (RRF) + metadata filter & reranker.
  */
 export function hybridSearchCorpus(params: {
   query: string;
@@ -114,6 +197,7 @@ export function hybridSearchCorpus(params: {
   ocrChunks?: OcrDocumentChunk[];
   queryEmbedding?: number[];
   domainFilter?: string;
+  collectionFilter?: string;
   topK?: number;
 }): RankedSearchResult[] {
   const topK = params.topK ?? 8;
@@ -124,6 +208,8 @@ export function hybridSearchCorpus(params: {
     sourceLabel: string;
     category: string;
     domain: string;
+    collection?: string;
+    version?: number;
     url?: string;
     text: string;
     searchable: string;
@@ -154,14 +240,23 @@ export function hybridSearchCorpus(params: {
   }
 
   for (const o of params.ocrChunks ?? []) {
+    if (
+      params.collectionFilter &&
+      params.collectionFilter !== "all" &&
+      (o.collection || "default") !== params.collectionFilter
+    ) {
+      continue;
+    }
     allDocs.push({
       id: o.id,
-      title: `${o.filename} (Page ${o.page})`,
-      sourceLabel: `OCR RAG · ${o.filename}`,
+      title: `${o.filename} (Page ${o.page} · v${o.version ?? 1})`,
+      sourceLabel: `OCR RAG · ${o.collection || "default"} · ${o.filename}`,
       category: "ocr_document",
       domain: "ocr",
+      collection: o.collection || "default",
+      version: o.version ?? 1,
       text: o.text,
-      searchable: `${o.filename} ${o.text}`,
+      searchable: `${o.filename} ${(o.tags || []).join(" ")} ${o.text}`,
       embedding: o.embedding,
       page: o.page,
     });
@@ -169,7 +264,6 @@ export function hybridSearchCorpus(params: {
 
   if (allDocs.length === 0) return [];
 
-  // BM25 scoring
   const N = allDocs.length;
   const tokenizedDocs = allDocs.map((d) => tokenize(d.searchable));
   const avgLen = tokenizedDocs.reduce((acc, t) => acc + t.length, 0) / Math.max(1, N);
@@ -201,11 +295,12 @@ export function hybridSearchCorpus(params: {
       score += idf * ((freq * (k1 + 1)) / (freq + k1 * (1 - b + (b * dt.length) / Math.max(1, avgLen))));
     }
 
-    // Boost exact title / phrase match and Dinesh's working projects when asked personally
     if (doc.title.toLowerCase().includes(qLower) && qLower.length > 3) score += 4.5;
+    if (doc.text.toLowerCase().includes(qLower) && qLower.length > 5) score += 2.0;
     if (doc.category === "ocr_document" && /(pdf|ocr|document|file|uploaded|image|datasheet|scan)/i.test(params.query)) {
       score += 3.0;
     }
+    if (doc.version) score += doc.version * 0.05;
     if (doc.category === "dinesh_project" && /(dinesh|your|my|project|working|arka|skye|x-terminator|elastic|sindoor)/i.test(params.query)) {
       score += 2.2;
     }
@@ -221,7 +316,6 @@ export function hybridSearchCorpus(params: {
     .sort((a, b2) => b2.score - a.score)
     .slice(0, Math.max(topK * 3, 20));
 
-  // Optional Dense Semantic Vector ranking (Transformers.js embeddings)
   const hasVectors = Boolean(params.queryEmbedding?.length && allDocs.some((d) => d.embedding?.length));
   const vectorRanked = hasVectors
     ? allDocs
@@ -232,7 +326,6 @@ export function hybridSearchCorpus(params: {
         .slice(0, Math.max(topK * 3, 20))
     : [];
 
-  // Reciprocal Rank Fusion
   const rrfScores = new Map<string, { doc: (typeof allDocs)[number]; score: number; hasVec: boolean; hasBm25: boolean }>();
   const RRF_K = 60;
 
@@ -258,26 +351,31 @@ export function hybridSearchCorpus(params: {
     });
   });
 
-  const merged = Array.from(rrfScores.values())
+  return Array.from(rrfScores.values())
     .sort((a, b2) => b2.score - a.score)
     .slice(0, topK)
-    .map((x) => ({
-      id: x.doc.id,
-      title: x.doc.title,
-      sourceLabel: x.doc.sourceLabel,
-      category: x.doc.category,
-      domain: x.doc.domain,
-      url: x.doc.url,
-      text: x.doc.text,
-      score: Number(x.score.toFixed(4)),
-      matchedBy:
-        x.hasVec && x.hasBm25
-          ? ("hybrid_rrf" as const)
-          : x.hasVec
-          ? ("semantic_vector" as const)
-          : ("bm25" as const),
-      page: x.doc.page,
-    }));
-
-  return merged;
+    .map((x) => {
+      const san = sanitizeUntrustedText(x.doc.text, x.doc.sourceLabel);
+      return {
+        id: x.doc.id,
+        title: x.doc.title,
+        sourceLabel: x.doc.sourceLabel,
+        category: x.doc.category,
+        domain: x.doc.domain,
+        collection: x.doc.collection,
+        version: x.doc.version,
+        url: x.doc.url,
+        text: x.doc.text,
+        wrappedText: san.wrappedText,
+        injectionDetected: san.injectionDetected,
+        score: Number(x.score.toFixed(4)),
+        matchedBy:
+          x.hasVec && x.hasBm25
+            ? ("hybrid_rrf" as const)
+            : x.hasVec
+            ? ("semantic_vector" as const)
+            : ("bm25" as const),
+        page: x.doc.page,
+      };
+    });
 }

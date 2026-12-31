@@ -8,6 +8,18 @@ import {
 } from "@/lib/tools";
 import { buildSystemPrompt, synthesizeZeroWaitReply } from "@/lib/response-synthesizer";
 import type { OcrDocumentChunk } from "@/lib/hybrid-rag";
+import {
+  buildObservableTrace,
+  routeWithSarisaCore,
+  type CoreRoutingMode,
+} from "@/lib/sarisa-core";
+import { sanitizeUntrustedText } from "@/lib/security-guards";
+import {
+  estimateTokenCost,
+  getUsageSummary,
+  recordUsageEntry,
+} from "@/lib/usage-ledger";
+import { CLOUD_OPENSOURCE_MODELS } from "@/lib/models-config";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 55; // safely below AWS Amplify 60s SSR timeout
@@ -15,6 +27,9 @@ export const maxDuration = 55; // safely below AWS Amplify 60s SSR timeout
 interface ChatRequestBody {
   messages: Array<{ role: "user" | "assistant"; content: string }>;
   mode?: SarisaMode;
+  routingMode?: CoreRoutingMode;
+  pinnedModel?: string | null;
+  allowRestricted?: boolean;
   provider?: "huggingface" | "openrouter" | "groq" | "custom" | "auto";
   model?: string;
   apiKey?: string;
@@ -22,65 +37,95 @@ interface ChatRequestBody {
   ocrChunks?: OcrDocumentChunk[];
 }
 
-function resolveProviderEndpoint(body: ChatRequestBody): {
+interface ProviderCandidate {
   baseUrl: string;
   apiKey: string;
   model: string;
+  canonicalModelId: string;
   providerName: string;
-} | null {
+}
+
+function buildProviderCandidates(
+  body: ChatRequestBody,
+  preferredCanonicalModel: string,
+  fallbackCanonicalModels: string[],
+): ProviderCandidate[] {
   const reqProvider = body.provider || "auto";
   const userKey = body.apiKey?.trim();
+  const candidates: ProviderCandidate[] = [];
 
-  if (reqProvider === "custom" || (reqProvider === "auto" && body.customBaseUrl?.trim())) {
+  if (reqProvider === "custom" || (reqProvider === "auto" && (body.customBaseUrl?.trim() || process.env.OPENAI_COMPAT_BASE_URL?.trim()))) {
     const base = (body.customBaseUrl || process.env.OPENAI_COMPAT_BASE_URL || "").trim().replace(/\/$/, "");
     const key = userKey || process.env.OPENAI_COMPAT_API_KEY?.trim() || "ollama";
     if (base) {
-      return {
+      candidates.push({
         baseUrl: base.endsWith("/v1") ? base : `${base}/v1`,
         apiKey: key,
-        model: body.model?.trim() || process.env.OPENAI_COMPAT_MODEL || "qwen3:32b",
+        model: body.model?.trim() || process.env.OPENAI_COMPAT_MODEL || preferredCanonicalModel,
+        canonicalModelId: preferredCanonicalModel,
         providerName: "Custom OpenAI-Compat (vLLM / Ollama)",
-      };
+      });
     }
   }
 
-  if (reqProvider === "huggingface" || (reqProvider === "auto" && (userKey || process.env.HF_TOKEN))) {
-    const key = userKey || process.env.HF_TOKEN?.trim() || "";
-    if (key) {
-      return {
-        baseUrl: "https://router.huggingface.co/v1",
-        apiKey: key,
-        model: body.model?.trim() || "Qwen/Qwen3-235B-A22B-Instruct-2507",
-        providerName: "Hugging Face Open-Source Router",
-      };
-    }
-  }
+  const orderedCanonical = [
+    ...(body.model?.trim() ? [body.model.trim()] : []),
+    preferredCanonicalModel,
+    ...fallbackCanonicalModels,
+  ];
+  const uniqueCanonical = [...new Set(orderedCanonical)];
 
-  if (reqProvider === "openrouter" || (reqProvider === "auto" && (userKey || process.env.OPENROUTER_API_KEY))) {
-    const key = userKey || process.env.OPENROUTER_API_KEY?.trim() || "";
-    if (key) {
-      return {
+  const openRouterKey =
+    reqProvider === "openrouter" || reqProvider === "auto"
+      ? userKey || process.env.OPENROUTER_API_KEY?.trim() || ""
+      : "";
+  if (openRouterKey) {
+    for (const modelId of uniqueCanonical) {
+      const spec = CLOUD_OPENSOURCE_MODELS.find((m) => m.id === modelId);
+      if (spec?.optionalEscalationOnly && !body.allowRestricted) continue;
+      candidates.push({
         baseUrl: "https://openrouter.ai/api/v1",
-        apiKey: key,
-        model: body.model?.trim() || "qwen/qwen3-235b-a22b",
+        apiKey: openRouterKey,
+        model: spec?.providerModelId || modelId,
+        canonicalModelId: modelId,
         providerName: "OpenRouter Open-Weights",
-      };
+      });
     }
   }
 
-  if (reqProvider === "groq" || (reqProvider === "auto" && (userKey || process.env.GROQ_API_KEY))) {
-    const key = userKey || process.env.GROQ_API_KEY?.trim() || "";
-    if (key) {
-      return {
-        baseUrl: "https://api.groq.com/openai/v1",
-        apiKey: key,
-        model: body.model?.trim() || "meta-llama/llama-4-maverick-17b-128e-instruct",
-        providerName: "Groq LPU Open-Weights",
-      };
+  const hfKey =
+    reqProvider === "huggingface" || reqProvider === "auto"
+      ? userKey || process.env.HF_TOKEN?.trim() || ""
+      : "";
+  if (hfKey) {
+    for (const modelId of uniqueCanonical) {
+      const spec = CLOUD_OPENSOURCE_MODELS.find((m) => m.id === modelId);
+      if (spec?.optionalEscalationOnly && !body.allowRestricted) continue;
+      candidates.push({
+        baseUrl: "https://router.huggingface.co/v1",
+        apiKey: hfKey,
+        model: modelId,
+        canonicalModelId: modelId,
+        providerName: "Hugging Face Open-Source Router",
+      });
     }
   }
 
-  return null;
+  const groqKey =
+    reqProvider === "groq" || reqProvider === "auto"
+      ? userKey || process.env.GROQ_API_KEY?.trim() || ""
+      : "";
+  if (groqKey) {
+    candidates.push({
+      baseUrl: "https://api.groq.com/openai/v1",
+      apiKey: groqKey,
+      model: "llama-3.3-70b-versatile",
+      canonicalModelId: "llama-3.3-70b-versatile",
+      providerName: "Groq LPU Open-Weights",
+    });
+  }
+
+  return candidates;
 }
 
 export async function POST(req: NextRequest) {
@@ -93,127 +138,216 @@ export async function POST(req: NextRequest) {
     }
 
     const mode: SarisaMode = body.mode || "all-robotics";
-    const ocrChunks: OcrDocumentChunk[] = Array.isArray(body.ocrChunks) ? body.ocrChunks.slice(0, 60) : [];
+    const routingMode: CoreRoutingMode = body.routingMode || "auto";
+    const routingDecision = routeWithSarisaCore({
+      prompt: lastUser,
+      mode: routingMode,
+      pinnedModel: body.pinnedModel ?? body.model ?? null,
+      lowCostMode: process.env.SARISA_LOW_COST_MODE !== "false",
+      allowRestricted: Boolean(body.allowRestricted),
+    });
 
-    // Pre-run deterministic intent tools so model & fallback always have fresh telemetry & RAG hits
-    const plannedTools = selectToolsForPrompt(lastUser, mode, ocrChunks);
+    // Screen and wrap OCR / uploaded RAG chunks inside <untrusted_context>
+    const rawChunks: OcrDocumentChunk[] = Array.isArray(body.ocrChunks) ? body.ocrChunks.slice(0, 60) : [];
+    let injectionWarnings = 0;
+    const sanitizedChunks: OcrDocumentChunk[] = rawChunks.map((chunk) => {
+      const rep = sanitizeUntrustedText(chunk.text, chunk.filename || "uploaded-doc");
+      if (rep.injectionDetected) injectionWarnings += 1;
+      return { ...chunk, text: rep.wrappedText };
+    });
+
+    const plannedTools = selectToolsForPrompt(lastUser, mode, sanitizedChunks);
     const initialResults: ToolExecutionResult[] = plannedTools.map((t) =>
-      executeRoboticsTool(t.name, t.args, { ocrChunks })
+      executeRoboticsTool(t.name, t.args, { ocrChunks: sanitizedChunks }),
     );
 
     const toolContextSummary = initialResults
       .map((r) => `[${r.name}]: ${r.summary}\n${JSON.stringify(r.data).slice(0, 1600)}`)
       .join("\n\n");
 
-    const resolved = resolveProviderEndpoint(body);
+    const usageBefore = getUsageSummary();
+    const candidates =
+      routingMode === "local_private" || usageBefore.budgetExceeded
+        ? []
+        : buildProviderCandidates(
+            body,
+            routingDecision.primaryModel,
+            routingDecision.fallbackModels,
+          );
 
-    if (!resolved) {
+    const reasoningTraceBase = (modelLabel: string, fallbackNote?: string) =>
+      buildObservableTrace({
+        1: { status: "completed", summary: routingDecision.rationale },
+        2: {
+          status: "completed",
+          summary: `Mode=${routingDecision.resolvedMode}, primary=${modelLabel} (${routingDecision.licenseName})`,
+        },
+        3: {
+          status: "completed",
+          summary:
+            injectionWarnings > 0
+              ? `Sanitized ${injectionWarnings} suspicious prompt-injection pattern(s) inside uploaded context.`
+              : `Screened ${sanitizedChunks.length} RAG chunk(s); clean.`,
+        },
+        4: { status: "completed", summary: `Domain workspace mode \`${mode}\` active.` },
+        5: {
+          status: initialResults.length > 0 ? "completed" : "skipped",
+          summary: `Executed ${initialResults.length} deterministic grounding tool(s).`,
+        },
+        7: { status: "completed", summary: fallbackNote || "Synthesized response from grounded evidence." },
+        10: {
+          status: "completed",
+          summary: "Tagged computational/catalog assertions vs unverified assumptions.",
+        },
+        12: { status: "completed", summary: "Committed token, INR cost, and audit record." },
+      });
+
+    if (candidates.length === 0) {
       const synth = synthesizeZeroWaitReply({
         query: lastUser,
         mode,
         toolResults: initialResults,
       });
+      const reason = usageBefore.budgetExceeded
+        ? "Daily/Monthly INR Budget Guardrail Active"
+        : routingMode === "local_private"
+          ? "Local/Private Mode (No External Calls)"
+          : "SARISAGPT Instant Deterministic & RAG Engine";
       return NextResponse.json({
         reply: synth.reply,
-        modelUsed: "SARISAGPT Instant Tool & RAG Engine (Zero-Key Mode)",
+        modelUsed: reason,
         providerUsed: "Local Deterministic Grounding",
+        routingDecision,
+        reasoningTrace: reasoningTraceBase(reason),
         toolResults: initialResults,
         citations: synth.citations,
       });
     }
 
-    // Native multi-turn OpenAI-compatible tool-calling loop with open-source cloud LLM
-    const apiMessages: Array<Record<string, unknown>> = [
-      { role: "system", content: buildSystemPrompt(mode, toolContextSummary) },
-      ...messages.slice(-8).map((m) => ({ role: m.role, content: m.content })),
-    ];
-
     const allToolResults: ToolExecutionResult[] = [...initialResults];
-    let finalReply = "";
+    const fallbackErrors: string[] = [];
 
-    for (let round = 0; round < 3; round++) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 35000);
+    for (const candidate of candidates) {
+      const apiMessages: Array<Record<string, unknown>> = [
+        { role: "system", content: buildSystemPrompt(mode, toolContextSummary) },
+        ...messages.slice(-8).map((m) => ({ role: m.role, content: m.content })),
+      ];
+      let finalReply = "";
+      let roundFailed = false;
+      const started = performance.now();
 
-      try {
-        const resp = await fetch(`${resolved.baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${resolved.apiKey}`,
-          },
-          signal: controller.signal,
-          body: JSON.stringify({
-            model: resolved.model,
-            messages: apiMessages,
-            tools: SARISAGPT_TOOLS,
-            tool_choice: "auto",
-            temperature: 0.25,
-            max_tokens: 1600,
-          }),
-        });
-
-        clearTimeout(timeoutId);
-
-        if (!resp.ok) {
-          const errText = await resp.text().catch(() => "");
-          throw new Error(`Provider HTTP ${resp.status}: ${errText.slice(0, 220)}`);
-        }
-
-        const json = (await resp.json()) as {
-          choices?: Array<{
-            message?: {
-              content?: string | null;
-              tool_calls?: Array<{
-                id: string;
-                function: { name: string; arguments: string };
-              }>;
-            };
-          }>;
-        };
-
-        const msg = json.choices?.[0]?.message;
-        if (!msg) break;
-
-        if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
-          apiMessages.push({
-            role: "assistant",
-            content: msg.content || "",
-            tool_calls: msg.tool_calls,
+      for (let round = 0; round < 3; round++) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 32000);
+        try {
+          const resp = await fetch(`${candidate.baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${candidate.apiKey}`,
+            },
+            signal: controller.signal,
+            body: JSON.stringify({
+              model: candidate.model,
+              messages: apiMessages,
+              tools: SARISAGPT_TOOLS,
+              tool_choice: "auto",
+              temperature: 0.25,
+              max_tokens: 1800,
+            }),
           });
+          clearTimeout(timeoutId);
 
-          for (const tc of msg.tool_calls.slice(0, 4)) {
-            let parsedArgs: Record<string, unknown> = {};
-            try {
-              parsedArgs = JSON.parse(tc.function.arguments || "{}") as Record<string, unknown>;
-            } catch {
-              parsedArgs = {};
-            }
-            const res = executeRoboticsTool(tc.function.name, parsedArgs, { ocrChunks });
-            allToolResults.push(res);
-            apiMessages.push({
-              role: "tool",
-              tool_call_id: tc.id,
-              content: JSON.stringify({ summary: res.summary, data: res.data }).slice(0, 3500),
+          if (!resp.ok) {
+            const errText = await resp.text().catch(() => "");
+            throw new Error(`HTTP ${resp.status}: ${errText.slice(0, 180)}`);
+          }
+
+          const json = (await resp.json()) as {
+            choices?: Array<{
+              message?: {
+                content?: string | null;
+                tool_calls?: Array<{
+                  id: string;
+                  function: { name: string; arguments: string };
+                }>;
+              };
+            }>;
+            usage?: {
+              prompt_tokens?: number;
+              completion_tokens?: number;
+              prompt_tokens_details?: { cached_tokens?: number };
+            };
+          };
+
+          if (json.usage) {
+            const pTok = Number(json.usage.prompt_tokens || 0);
+            const cTok = Number(json.usage.completion_tokens || 0);
+            const cachedTok = Number(json.usage.prompt_tokens_details?.cached_tokens || 0);
+            const est = estimateTokenCost(candidate.canonicalModelId, pTok, cTok, cachedTok);
+            recordUsageEntry({
+              modelId: candidate.canonicalModelId,
+              provider: candidate.providerName,
+              promptTokens: pTok,
+              completionTokens: cTok,
+              cachedTokens: cachedTok,
+              costUsd: est.costUsd,
+              costInr: est.costInr,
+              latencyMs: Math.round(performance.now() - started),
             });
           }
-          continue;
-        }
 
-        finalReply = (msg.content || "").trim();
-        break;
-      } catch (err) {
-        clearTimeout(timeoutId);
-        // Graceful fallback to deterministic grounded reply if cloud endpoint fails/times out
+          const msg = json.choices?.[0]?.message;
+          if (!msg) break;
+
+          if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+            apiMessages.push({
+              role: "assistant",
+              content: msg.content || "",
+              tool_calls: msg.tool_calls,
+            });
+            for (const tc of msg.tool_calls.slice(0, 4)) {
+              let parsedArgs: Record<string, unknown> = {};
+              try {
+                parsedArgs = JSON.parse(tc.function.arguments || "{}") as Record<string, unknown>;
+              } catch {
+                parsedArgs = {};
+              }
+              const res = executeRoboticsTool(tc.function.name, parsedArgs, { ocrChunks: sanitizedChunks });
+              allToolResults.push(res);
+              apiMessages.push({
+                role: "tool",
+                tool_call_id: tc.id,
+                content: JSON.stringify({ summary: res.summary, data: res.data }).slice(0, 3500),
+              });
+            }
+            continue;
+          }
+
+          finalReply = (msg.content || "").trim();
+          break;
+        } catch (err) {
+          clearTimeout(timeoutId);
+          fallbackErrors.push(
+            `${candidate.canonicalModelId}: ${err instanceof Error ? err.message : "network error"}`,
+          );
+          roundFailed = true;
+          break;
+        }
+      }
+
+      if (!roundFailed && finalReply) {
         const synth = synthesizeZeroWaitReply({
           query: lastUser,
           mode,
           toolResults: allToolResults,
         });
         return NextResponse.json({
-          reply: `${synth.reply}\n\n---\n*Cloud open-source fallback triggered (${err instanceof Error ? err.message : "network error"}); served from deterministic SARISA Tool & RAG Engine.*`,
-          modelUsed: "SARISAGPT Tool & RAG Fallback",
-          providerUsed: resolved.providerName,
+          reply: finalReply,
+          modelUsed: candidate.canonicalModelId,
+          providerUsed: candidate.providerName,
+          routingDecision,
+          reasoningTrace: reasoningTraceBase(candidate.canonicalModelId),
           toolResults: allToolResults,
           citations: synth.citations,
         });
@@ -222,16 +356,18 @@ export async function POST(req: NextRequest) {
 
     const synth = synthesizeZeroWaitReply({ query: lastUser, mode, toolResults: allToolResults });
     return NextResponse.json({
-      reply: finalReply || synth.reply,
-      modelUsed: resolved.model,
-      providerUsed: resolved.providerName,
+      reply: `${synth.reply}\n\n---\n*Cloud model fallback triggered (${fallbackErrors.join("; ") || "provider unavailable"}); served from deterministic SARISAGPT Grounding Engine.*`,
+      modelUsed: "SARISAGPT Deterministic Grounded Fallback",
+      providerUsed: "Fallback Chain",
+      routingDecision,
+      reasoningTrace: reasoningTraceBase("Deterministic Fallback", fallbackErrors.join("; ")),
       toolResults: allToolResults,
       citations: synth.citations,
     });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Invalid chat request" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

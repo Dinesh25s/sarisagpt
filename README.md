@@ -1,26 +1,75 @@
-# SARISAGPT — Open-Source Robotics AI Copilot
+# SARISAGPT
 
-**SARISAGPT** is a RoboGPT-inspired autonomous robotics engineering copilot built for **Sarisa Sai Dinesh** and **[SARISA Robotics](https://sarisarobotics.pages.dev)**, architected for **AWS Amplify SSR (`Next.js 15.5.31`) + Browser WebGPU**.
+**AI-Native Robotics, Scientific Research & Autonomous Engineering Laboratory**  
+Built for **Sarisa Robotics** by Sarisa Sai Dinesh.
+
+SarisaGPT integrates a **Multi-Model Open-Weight Gateway (Sarisa Core)**, **Deep Scientific Research Engine**, **Hybrid OCR/Document RAG**, **Autonomous Coding Workspace (Sarisa Code)**, **Symbolic & Numerical Mathematics/Physics Engines**, **Robotics & EKF Simulation Lab (Sarisa Lab)**, **Customizable Jarvis Voice Studio**, **3D Telemetry Bay**, and **SarisaBench Evaluation Platform**.
+
+---
 
 ## Core Capabilities
 
-- **Max Open-Source AI Stack for AWS Amplify**:
-  - **Zero-Key WebGPU Engine (`@mlc-ai/web-llm`)**: Runs quantized open-weights models directly in a WebGPU Web Worker (`Qwen3-8B`, `DeepSeek-R1-Distill-Qwen-7B`, `Llama-3.1-8B`, `Phi-3.5-mini`, `Qwen2.5-3B`, `Llama-3.2-1B`) with zero API costs and zero server RAM bottlenecks.
-  - **SSR Open-Source Cloud Gateway (`/api/chat`, `/api/ocr`)**: Supports Hugging Face Inference (`HF_TOKEN`), OpenRouter (`OPENROUTER_API_KEY`), Groq (`GROQ_API_KEY`), Together AI, or self-hosted **vLLM / Ollama** (`Qwen3-235B-A22B`, `DeepSeek-V3`, `DeepSeek-R1`, `Llama-4-Maverick`, `Qwen2.5-VL-72B`) cleanly inside Amplify's 60s / 512 MB SSR compute limits.
-  - **Instant Zero-Wait Robotics Tool Router**: Executes real tool calls, hybrid RAG retrieval, and structured engineering synthesis in `< 30ms` even before downloading WebGPU weights.
-- **12 Real-Time Robotics & Freelance Tools**:
-  - Hybrid robotics knowledge search (191+ RoboAtlas stacks + 5 SARISA UAS stacks), Dinesh project lookup (`X-Terminator`, `Elastic Copter`, `Operation Sindoor`, `Skye Air BVLOS`, `SAE AUTONOM 2021`), UAV TWR & LiPo endurance physics calculator, REP-103 NED↔ENU quaternion converter, URDF inertia tensor generator, sensor/MCAP bandwidth sizer, DDS/Zenoh QoS config builder, ROS 2 Humble/Jazzy Dockerfile/node scaffold generator, ROS compatibility checker, Freelance scoping (`PKG-01..04`), OCR RAG document search, and live 3D Telemetry Bay control.
-- **Best Open-Source OCR + Hybrid RAG**:
-  - Drag-and-drop **PDFs (multi-page scanned or native)** via `pdfjs-dist` + **Images/Diagrams/Error Logs** via `tesseract.js` (plus optional cloud `Qwen2.5-VL` VLM OCR).
-  - Real browser-local **Transformers.js (`bge-small-en-v1.5`) dense embeddings + BM25 Reciprocal Rank Fusion** persisted in **IndexedDB** with source citations.
-- **Customizable Jarvis Voice Studio**:
-  - Hands-free microphone STT (`Web Speech API` + wake-word `"Jarvis"` / `"Sarisa"` + push-to-talk), **Kokoro-82M (`kokoro-js`)** Apache-2.0 neural TTS with British/American Jarvis presets (`bm_george`, `bm_daniel`, `bf_emma`, `am_adam`, `af_heart`), pitch/rate sliders, and **Web Audio API HUD DSP telemetry chimes & voice filtering**.
+1. **Multi-Model Gateway & Sarisa Core Intelligent Routing (11 Modes)**
+   - Routes across verified open-weight models (`Qwen4-35B-A3B` Apache 2.0, `DeepSeek-V4.1-Flash-1214` MIT, `Gemma-4-26B-A4B-it` Apache 2.0), optional custom-licensed `Kimi-K3.1-Pro`, and client-private **WebGPU** models.
+   - 11 explicit modes: `Auto`, `Fast`, `Think`, `Deep Think`, `Deep Research`, `Code Agent`, `Mathematics`, `Physics`, `Robotics Lab`, `Expert`, `Local/Private`.
+   - Automatic fallback, retry, rate limiting, prompt caching, token/cost tracking in USD & INR (`₹`), and daily/monthly budget guardrails.
 
-## Quickstart
+2. **Sarisa Research Engine & Knowledge Base (OCR + Hybrid RAG)**
+   - Live scholarly lookup across **arXiv**, **OpenAlex**, **Crossref**, and **Semantic Scholar** (zero fabricated citations).
+   - Multi-format document & OCR ingestion (PDF, Markdown, TXT, code, URDF/YAML, datasheets, logs) with SHA-256 deduplication, page-level citations, epistemic tagging, and `<untrusted_context>` prompt-injection isolation.
 
+3. **Sarisa Mathematics, Physics & Robotics Laboratory**
+   - Symbolic calculus/algebra (`SymPy` backend + deterministic TypeScript solvers), dimensional unit checking, ODE/RK4 integrators, kinematics/FK/IK, PID/MPC analysis, and LaTeX KaTeX rendering.
+   - **Flagship End-to-End Drone Precision Landing EKF Workflow**: derives predict/update equations, generates ROS 2 Python/C++ nodes + Docker/launch artifacts, executes behavioral EKF vs Complementary Filter simulations with AprilTag dropout & wind gusts, and documents real ArduPilot/PX4 SITL boundary conditions.
+   - **Safety First**: Physical actuation commands remain disabled by default (`REQUIRE_HUMAN_ACTUATION_APPROVAL=true`).
+
+4. **Sarisa Code, Jarvis Voice & Telemetry**
+   - Scoped autonomous coding workspace with file inspection, diff previews, build/test runner, and patch downloads.
+   - Customizable Jarvis Voice Studio (`Kokoro-82M` neural TTS + Web Speech + DSP profiles) and interactive 3D Telemetry Bay (`Three.js`).
+
+---
+
+## Quick Start
+
+### 1. Frontend & AWS Amplify Serverless Mode (Node.js 22+)
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
+Open `http://127.0.0.1:43128`. Works standalone on AWS Amplify Hosting / Gen 3 or local dev using TypeScript deterministic engines, live scholarly search APIs, Hybrid RAG, and optional WebGPU / API keys.
 
-Open `http://127.0.0.1:43128`. See [DEPLOY.md](DEPLOY.md) for AWS Amplify Hosting and Amplify Gen 3 deployment.
+### 2. Modular Python Research Backend (Python 3.12+)
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn api.main:app --host 127.0.0.1 --port 8000 --reload
+```
+Set `SARISA_API_URL=http://127.0.0.1:8000` in `.env.local` so Next.js automatically bridges symbolic `SymPy` math, `SciPy` simulations, PostgreSQL/pgvector persistence, and `SarisaBench` runs to FastAPI.
+
+### 3. Verification Commands
+```bash
+npm run typecheck
+npm run lint
+npm test
+.venv/bin/pytest
+.venv/bin/ruff check sarisa api workers benchmarks tests/python
+.venv/bin/mypy sarisa api workers benchmarks
+```
+
+---
+
+## Documentation Index
+- [Project Plan](PROJECT_PLAN.md)
+- [Architecture](ARCHITECTURE.md) & [ADRs](docs/adr/001-hybrid-amplify-python-architecture.md)
+- [Agent & Reasoning Design](AGENTS.md)
+- [Development Guide](DEVELOPMENT.md)
+- [Security & Safety Controls](SECURITY.md)
+- [Deployment & Cloud Architecture](DEPLOYMENT.md)
+- [Model Registry & Licensing](MODEL_REGISTRY.md)
+- [Cost Analysis (₹2,000–₹5,000/mo Target)](COST_ANALYSIS.md)
+- [Evaluation & SarisaBench](EVALUATION.md)
+- [Implementation Status](IMPLEMENTATION_STATUS.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)

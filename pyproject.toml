@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sarisagpt"
+version = "2.0.0"
+description = "SarisaGPT — AI-Native Robotics & Scientific Research Laboratory Platform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.5.0",
+    "sympy>=1.13.0",
+    "numpy>=2.0.0",
+    "scipy>=1.14.0",
+    "httpx>=0.27.0",
+    "sqlalchemy>=2.0.30",
+    "alembic>=1.13.0",
+    "litellm>=1.50.0",
+    "pyyaml>=6.0.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.7.0",
+    "mypy>=1.13.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["sarisa*", "api*", "workers*", "benchmarks*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+include = ["sarisa/**/*.py", "api/**/*.py", "workers/**/*.py", "benchmarks/**/*.py", "tests/python/**/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+ignore_missing_imports = true
+files = ["sarisa", "api", "workers", "benchmarks"]
