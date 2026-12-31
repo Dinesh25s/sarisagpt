@@ -3,17 +3,10 @@
 import { useMemo } from "react";
 import katex from "katex";
 import { marked } from "marked";
+import { sanitizeHtml } from "@/lib/security-guards";
 
 interface MarkdownMessageProps {
   content: string;
-}
-
-function sanitizeHtml(raw: string): string {
-  return raw
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-    .replace(/\son\w+="[^"]*"/gi, "")
-    .replace(/\son\w+='[^']*'/gi, "")
-    .replace(/javascript:/gi, "");
 }
 
 function renderLatexInsideMarkdown(raw: string): string {

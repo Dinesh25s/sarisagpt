@@ -108,3 +108,51 @@ export function redactSecrets(input: string): string {
     .replace(/gsk_[A-Za-z0-9]{16,}/g, "gsk_[REDACTED]")
     .replace(/ghp_[A-Za-z0-9]{16,}/g, "ghp_[REDACTED]");
 }
+
+const SAFE_HTML_TAGS = new Set([
+  "p", "br", "strong", "em", "b", "i", "code", "pre", "blockquote",
+  "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6",
+  "a", "table", "thead", "tbody", "tr", "th", "td", "hr", "del",
+  "span", "div",
+]);
+
+const STRIP_WITH_BODY_TAGS = /<\s*(script|iframe|svg|object|embed|style|form|textarea|noscript)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi;
+
+export function sanitizeHtml(raw: string): string {
+  let cleaned = raw.replace(STRIP_WITH_BODY_TAGS, "");
+  cleaned = cleaned.replace(/<\s*\/?\s*(script|iframe|svg|object|embed|style|meta|link|base|form|input|button)\b[^>]*>/gi, "");
+
+  cleaned = cleaned.replace(/<\/?([a-zA-Z0-9-]+)([^>]*)>/g, (full, rawTag: string, rawAttrs: string) => {
+    const tag = rawTag.toLowerCase();
+    if (!SAFE_HTML_TAGS.has(tag)) return "";
+    if (full.startsWith("</")) return `</${tag}>`;
+
+    const safeAttrs: string[] = [];
+    if (tag === "a") {
+      const hrefMatch = rawAttrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      const rawHref = (hrefMatch?.[1] ?? hrefMatch?.[2] ?? hrefMatch?.[3] ?? "").trim();
+      const lowerHref = rawHref.replace(/[\u0000-\u0020]+/g, "").toLowerCase();
+      if (
+        rawHref &&
+        (lowerHref.startsWith("http://") ||
+          lowerHref.startsWith("https://") ||
+          lowerHref.startsWith("mailto:") ||
+          lowerHref.startsWith("/") ||
+          lowerHref.startsWith("#"))
+      ) {
+        const escapedHref = rawHref.replace(/"/g, "&quot;");
+        safeAttrs.push(`href="${escapedHref}"`, 'rel="noopener noreferrer nofollow"');
+      }
+    }
+    const classMatch = rawAttrs.match(/\bclass\s*=\s*(?:"([a-zA-Z0-9_\-\s:]+)"|'([a-zA-Z0-9_\-\s:]+)')/i);
+    const classVal = classMatch?.[1] ?? classMatch?.[2];
+    if (classVal && (tag === "code" || tag === "pre" || tag === "div" || tag === "span")) {
+      safeAttrs.push(`class="${classVal}"`);
+    }
+    return safeAttrs.length > 0 ? `<${tag} ${safeAttrs.join(" ")}>` : `<${tag}>`;
+  });
+
+  return cleaned
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/(?:javascript|vbscript|data:text\/html):/gi, "");
+}

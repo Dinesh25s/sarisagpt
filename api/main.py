@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+import hmac
+import json
+import logging
+import time
 from typing import Any, Literal
+from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from benchmarks.sarisabench.runner import run_sarisabench
@@ -20,13 +27,73 @@ from sarisa.physics.engine import PhysicsEngine
 from sarisa.research.engine import ResearchEngine
 from sarisa.robotics.engine import RoboticsAnalyzer, compute_urdf_inertia
 from sarisa.routing.router import RoutingMode
-from sarisa.security.guards import validate_upload_metadata
+from sarisa.security.guards import SlidingWindowRateLimiter, validate_upload_metadata
 from sarisa.simulation.ekf_precision_landing import EkfLandingConfig, run_ekf_precision_landing
 from sarisa.verification.dataset_exporter import export_verified_traces_jsonl
 
 app = FastAPI(title="SarisaGPT Research Laboratory API", version="2.0.0")
+logger = logging.getLogger("sarisa.api")
+if not logger.handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
 
 settings = get_settings()
+allowed_origins = [o.strip() for o in settings.cors_allowed_origins.split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "x-sarisa-internal-key", "X-Request-ID"],
+)
+
+rate_limiter = SlidingWindowRateLimiter(max_requests=settings.rate_limit_rpm, window_seconds=60)
+
+
+@app.middleware("http")
+async def security_and_observability_middleware(request: Request, call_next: Any) -> Any:
+    req_id = request.headers.get("X-Request-ID") or uuid4().hex[:12]
+    path = request.url.path
+    started = time.perf_counter()
+
+    if path not in ("/health", "/ready"):
+        client_host = request.client.host if request.client else "unknown"
+        if not rate_limiter.allow(client_host):
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded. Retry shortly.", "request_id": req_id},
+                headers={"Retry-After": "60", "X-Request-ID": req_id},
+            )
+        expected_key = (settings.internal_api_key or "").strip()
+        if expected_key:
+            provided_key = request.headers.get("x-sarisa-internal-key", "").strip()
+            if not provided_key or not hmac.compare_digest(provided_key, expected_key):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Missing or invalid x-sarisa-internal-key.", "request_id": req_id},
+                    headers={"X-Request-ID": req_id},
+                )
+
+    response = await call_next(request)
+    dur_ms = round((time.perf_counter() - started) * 1000.0, 2)
+    response.headers["X-Request-ID"] = req_id
+    logger.info(
+        json.dumps(
+            {
+                "event": "http_request",
+                "request_id": req_id,
+                "method": request.method,
+                "path": path,
+                "status": response.status_code,
+                "duration_ms": dur_ms,
+            }
+        )
+    )
+    return response
+
+
 db_repo = get_db_repository()
 get_memory_store().attach_repo(db_repo)
 get_usage_ledger().attach_repo(db_repo)
@@ -133,6 +200,39 @@ def health() -> dict[str, object]:
         "status": "ok",
         "service": settings.app_name,
         "version": settings.version,
+        "actuation_locked": not settings.allow_physical_hardware_control,
+    }
+
+
+@app.get("/ready")
+def ready() -> Any:
+    db_ok = db_repo.ping()
+    payload = {
+        "ready": db_ok,
+        "database_connected": db_ok,
+        "providers_configured": {
+            "openrouter": bool(settings.openrouter_api_key),
+            "huggingface": bool(settings.hf_token),
+            "groq": bool(settings.groq_api_key),
+            "openai_compat": bool(settings.openai_compat_base_url),
+        },
+        "actuation_locked": not settings.allow_physical_hardware_control,
+    }
+    if not db_ok:
+        return JSONResponse(status_code=503, content=payload)
+    return payload
+
+
+@app.get("/metrics")
+def metrics() -> dict[str, object]:
+    summary = get_usage_ledger().summary(settings)
+    return {
+        "service": settings.app_name,
+        "version": settings.version,
+        "documents_indexed": len(knowledge_index.documents),
+        "chunks_indexed": len(knowledge_index.chunks),
+        "projects_count": len(get_memory_store().list_projects()),
+        "usage": summary,
         "actuation_locked": not settings.allow_physical_hardware_control,
     }
 

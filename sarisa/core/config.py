@@ -55,6 +55,12 @@ class SarisaSettings(BaseSettings):
     )
     code_sandbox_timeout_sec: int = Field(default=15, alias="SARISA_CODE_SANDBOX_TIMEOUT_SEC")
     upload_max_mb: int = Field(default=25, alias="SARISA_UPLOAD_MAX_MB")
+    cors_allowed_origins: str = Field(
+        default="http://localhost:3000,http://127.0.0.1:3000",
+        alias="SARISA_CORS_ORIGINS",
+    )
+    internal_api_key: str | None = Field(default=None, alias="SARISA_INTERNAL_API_KEY")
+    rate_limit_rpm: int = Field(default=120, alias="SARISA_RATE_LIMIT_RPM")
 
     # Research connectors
     research_contact_email: str = Field(

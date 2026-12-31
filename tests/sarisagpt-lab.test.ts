@@ -135,4 +135,23 @@ describe("SarisaGPT v2.0 Core & Laboratory Verification", () => {
     expect(tayRes.numericValue).toBeCloseTo(Math.exp(0.2), 3);
     expect(tayRes.steps.length).toBeGreaterThanOrEqual(2);
   });
+
+  it("strips script, svg, iframe, onerror handlers, and javascript: hrefs in sanitizeHtml", async () => {
+    const { sanitizeHtml } = await import("@/lib/security-guards");
+    const dirty =
+      '<p>Safe <strong>math</strong></p>' +
+      '<img src="x" onerror=alert(1)>' +
+      '<svg onload="alert(2)"><circle /></svg>' +
+      '<iframe src="javascript:alert(3)"></iframe>' +
+      '<a href="javascript:alert(4)">Click</a>' +
+      '<a href="https://sarisarobotics.pages.dev">Docs</a>';
+    const clean = sanitizeHtml(dirty);
+    expect(clean).toContain("<p>Safe <strong>math</strong></p>");
+    expect(clean).not.toContain("<script");
+    expect(clean).not.toContain("<svg");
+    expect(clean).not.toContain("<iframe");
+    expect(clean).not.toContain("onerror");
+    expect(clean).not.toContain("javascript:");
+    expect(clean).toContain('href="https://sarisarobotics.pages.dev"');
+  });
 });
