@@ -43,7 +43,7 @@ export const requestSchema = z
       (!["web_search", "search_papers"].includes(x.mode) ||
         !!x.externalQuery) &&
       (!x.retry || !!x.conversation) &&
-      (!x.project || x.assist) &&
+      (!x.project || !x.conversation || x.assist) &&
       (!x.assist ||
         (!x.retry &&
           !x.files.length &&

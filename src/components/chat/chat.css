@@ -645,3 +645,102 @@
   border-radius: 8px;
   padding: 4px 8px;
 }
+.workspace .panel-toggle {
+  position: fixed;
+  top: 4px;
+  left: 5px;
+  z-index: 32;
+  padding: 7px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--muted);
+}
+.workspace #workspace-panel {
+  height: 100dvh;
+  overflow: auto;
+  position: sticky;
+  top: 0;
+  gap: 14px;
+  padding: 40px 14px 14px;
+  background: var(--bg);
+}
+.workspace #workspace-panel nav {
+  display: grid;
+  overflow: visible;
+  gap: 2px;
+}
+.workspace #workspace-panel nav a {
+  flex-direction: row;
+  font-size: 14px;
+  padding: 8px 12px;
+  gap: 10px;
+}
+.workspace #chat-history-slot {
+  display: grid;
+  min-height: 260px;
+}
+.workspace .mobile-history,
+.workspace .shade {
+  display: none !important;
+}
+.history-items details > div {
+  display: flex;
+  align-items: center;
+}
+.history-items details {
+  padding: 6px 4px;
+}
+.history-items details a,
+.history-items summary {
+  display: block;
+  padding: 6px;
+  color: var(--accent);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.history-items summary {
+  display: list-item;
+  color: inherit;
+}
+@media (min-width: 851px) {
+  .workspace.collapsed:has(.area) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace.collapsed #workspace-panel {
+    display: none;
+  }
+  .collapsed .chat-bar {
+    padding-left: 50px;
+  }
+}
+@media (max-width: 850px) {
+  .workspace:has(.chat-page) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .workspace #workspace-panel {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(310px, 88vw);
+    z-index: 31;
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform 0.18s ease;
+  }
+  .workspace.drawer-open #workspace-panel {
+    visibility: visible;
+    transform: none;
+  }
+  .workspace.drawer-open .shade {
+    display: block !important;
+    position: fixed;
+    inset: 0;
+    background: #0006;
+    z-index: 30;
+  }
+  .workspace .chat-bar {
+    padding-left: 45px;
+  }
+  .workspace #workspace-panel > button:not(.mobile-history) {
+    display: flex;
+  }
+}

@@ -25,6 +25,7 @@ export default function Reply({
 }) {
   const [current, select] = useState<Thread>();
   const [messages, replace] = useState<Turn[]>([]);
+  const [pendingProject, assign] = useState<string>();
   const [projects, setProjects] = useState<Project[]>([]);
   const [, setWeb] = useState(false);
   const [more, paginate] = useState(false);
@@ -40,6 +41,7 @@ export default function Reply({
   const controller = useRef<AbortController | null>(null);
   const cursor = useRef(0);
   const choose = useCallback(async (t?: Thread) => {
+    assign(undefined);
     const request = ++cursor.current;
     report("");
     restart((i) => i + 1);
@@ -70,6 +72,8 @@ export default function Reply({
   useEffect(() => {
     const id = new URLSearchParams(location.search).get("c");
     const timer = setTimeout(() => {
+      if (!id)
+        assign(new URLSearchParams(location.search).get("p") || undefined);
       if (id) choose({ id, title: "", project: null, updated_at: "" });
     }, 0);
     return () => {
@@ -137,6 +141,7 @@ export default function Reply({
           ...settings,
           prompt,
           conversation: current?.id,
+          project: current ? undefined : pendingProject,
           zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
         signal: abort.signal,
@@ -178,7 +183,7 @@ export default function Reply({
               select({
                 id: event.thread,
                 title: prompt.slice(0, 90),
-                project: null,
+                project: pendingProject || null,
                 updated_at: "",
               });
               window.history.replaceState(null, "", "/chat?c=" + event.thread);
@@ -245,11 +250,12 @@ export default function Reply({
           onProjects={setProjects}
         />
         <span>
-          {current?.project && (
+          {(current?.project || pendingProject) && (
             <small>
-              <a href={"/projects?p=" + current.project}>
-                {projects.find((p) => p.id === current.project)?.title ||
-                  "Project"}
+              <a href={"/projects?p=" + (current?.project || pendingProject)}>
+                {projects.find(
+                  (p) => p.id === (current?.project || pendingProject),
+                )?.title || "Project"}
               </a>{" "}
               /{" "}
             </small>
@@ -397,7 +403,7 @@ export default function Reply({
         owner={owner}
         available={available}
         thread={current?.id}
-        project={current?.project}
+        project={current?.project || pendingProject}
       />
       {preview && (
         <Modal title={preview.name} close={() => show(undefined)}>

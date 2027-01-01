@@ -93,6 +93,7 @@ export default function Projects({ project }: { project: string }) {
   async function refresh() {
     const d = await request<Dashboard>(project);
     set(d);
+    window.dispatchEvent(new Event("history-refresh"));
     if (!d.entries.some((e) => e.id === parent)) select(null);
   }
   function dialog(m: Mode, file?: Entry, value = "") {

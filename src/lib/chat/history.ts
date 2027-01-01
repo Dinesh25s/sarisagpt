@@ -216,7 +216,7 @@ export async function begin(
     owner,
     Buffer.byteLength(prompt + JSON.stringify(files)) + 448000,
   );
-  let project: string | null = chat.assist ? chat.project || null : null;
+  let project: string | null = chat.project || null;
   if (
     project &&
     !(
