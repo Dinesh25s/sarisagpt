@@ -140,3 +140,27 @@ export async function search(
   }
   return { hits: [...hits.values()], unavailable };
 }
+
+// One indexed opening passage per note keeps the graph query bounded.
+export async function related(q: Query, owner: string) {
+  const rows = await q<{ id: string; embedding: Uint8Array }>(
+    `select r.id,c.embedding from sarisa.resources r join sarisa.chunks c on c.owner_id=r.owner_id and c.note=r.id and c.ordinal=0 where r.owner_id=$1 and r.kind='note' and c.embedding is not null order by r.updated_at desc,r.id limit 500`,
+    [owner],
+  );
+  const matches = rows.map(() => [] as { id: string; score: number }[]);
+  rows.forEach((a, i) => {
+    for (let j = 0; j < i; j++) {
+      const score = cosine(a.embedding, rows[j].embedding);
+      if (score > 0.68) {
+        matches[i].push({ id: rows[j].id, score });
+        matches[j].push({ id: a.id, score });
+      }
+    }
+  });
+  return rows.flatMap((row, i) =>
+    matches[i]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map((m) => [row.id, m.id]),
+  );
+}

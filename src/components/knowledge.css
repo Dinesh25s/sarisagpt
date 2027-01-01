@@ -340,3 +340,9 @@
     margin-left: auto;
   }
 }
+.kg-space button[hidden]{display:none}
+.graph-box{padding:12px;background:var(--bg);overflow:auto;overflow-wrap:anywhere}
+.graph-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+.graph-actions :is(input,select){width:auto;max-width:100%;flex:1 1 110px}
+.graph-actions button{border:1px solid var(--line);padding:7px 10px;border-radius:10px}
+.graph-box:fullscreen .kg-space{height:70dvh}
