@@ -59,7 +59,7 @@ async function reserve(
   }>(
     `
  select coalesce(sum(micros) filter(where created_at>=${month}),0)::int spent,
- count(distinct reply) filter(where owner_id=$1 and reply<>$2 and created_at>=date_trunc('day',clock_timestamp(),'UTC'))::int daily,
+ count(distinct reply) filter(where owner_id=$1 and model<>'gemini-3.8-flash-lite-tts' and reply<>$2 and created_at>=date_trunc('day',clock_timestamp(),'UTC'))::int daily,
  count(*) filter(where owner_id=$1 and created_at>clock_timestamp()-interval '1 minute')::int rate,
  date_trunc('day',clock_timestamp(),'UTC')+interval '24 hours' as day,
  ${month}+interval '1 month' as month,clock_timestamp() as now

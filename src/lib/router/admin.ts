@@ -28,7 +28,7 @@ export const command = z.discriminatedUnion("action", [
   z.object({ action: z.literal("replace"), id, secret }),
   z.object({ action: z.enum(["delete", "discover", "probe", "remove"]), id }),
   z.object({
-    action: z.enum(["key", "personal", "model", "disable"]),
+    action: z.enum(["tts", "key", "personal", "model", "disable"]),
     id: z.string().min(1).max(255),
     value: z.boolean(),
   }),
@@ -70,7 +70,7 @@ export async function snapshot(db: Store): Promise<Dashboard> {
   );
   const keys = await q<
     Dashboard["keys"][number]
-  >(`select k.id,k.provider,p.kind,p.endpoint,p.personal,k.suffix,k.enabled,k.health,k.reason,k.until_at,k.catalog,
+  >(`select k.id,k.provider,p.kind,p.endpoint,p.personal,k.tts_paid,k.suffix,k.enabled,k.health,k.reason,k.until_at,k.catalog,
  count(e.id)::int calls,coalesce(sum(e.micros),0)::int micros,count(e.estimated_micros)::int reported,coalesce(sum(e.estimated_micros),0)::float8 estimated
  from sarisa.keys k join sarisa.providers p on k.provider=p.id left join sarisa.usage_events e on e.kid=k.id and e.created_at>=${month}
  group by k.id,p.id order by p.kind,k.id`);
@@ -199,7 +199,7 @@ export async function change(
         );
         check(
           await q(
-            `update sarisa.keys set sealed=$2,suffix=$3,catalog='[]',health='untested',until_at=null,reason=null,revision=revision+1 where id=$1 returning id`,
+            `update sarisa.keys set tts_paid=false,sealed=$2,suffix=$3,catalog='[]',health='untested',until_at=null,reason=null,revision=revision+1 where id=$1 returning id`,
             [c.id, seal(c.secret, c.id + p.endpoint), c.secret.slice(-4)],
           ),
         );
@@ -217,6 +217,14 @@ export async function change(
       case "remove":
         check(
           await q("delete from sarisa.models where id=$1 returning id", [c.id]),
+        );
+        break;
+      case "tts":
+        check(
+          await q(
+            "update sarisa.keys set tts_paid=$2 where id=$1 returning id",
+            [c.id, c.value],
+          ),
         );
         break;
       case "key":

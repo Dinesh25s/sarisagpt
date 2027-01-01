@@ -97,6 +97,9 @@ export class Session {
     });
   }
   stop(message = "") {
+    this.audio?.pause();
+    this.audio = undefined;
+    this.playback?.abort();
     ++this.version;
     clearTimeout(this.timer);
     const mic = this.mic;
@@ -225,26 +228,87 @@ export class Session {
       this.stop("Review the transcript before sending.");
     }
   }
+  private audio?: HTMLAudioElement;
+  private playback?: AbortController;
   speak(text: string) {
-    const synth = window.speechSynthesis;
-    if (!synth || !window.SpeechSynthesisUtterance) {
-      this.stop("Speech output is unavailable. Read the transcript below.");
-      return;
-    }
-    const parts = speechParts(text);
-    const id = ++this.version;
-    this.update({ stage: "Speaking" });
-    let i = 0;
-    const next = () => {
-      if (id !== this.version) return;
-      clearTimeout(this.timer);
-      this.utterance = undefined;
-      if (i === parts.length) {
-        this.resume();
+    this.stop();
+    this.reader(this.version)(text, true);
+  }
+  private reader(id: number) {
+    let offset = 0,
+      busy = false,
+      finished = false,
+      local = false;
+    const parts: string[] = [];
+    const controller = (this.playback = new AbortController());
+    const next = async () => {
+      if (id !== this.version || busy) return;
+      const text = parts.shift();
+      if (!text) {
+        if (finished) this.resume();
+        return;
+      }
+      busy = true;
+      this.update({ stage: "Speaking" });
+      const end = () => {
+        if (id !== this.version) return;
+        clearTimeout(this.timer);
+        this.utterance = undefined;
+        this.audio = undefined;
+        busy = false;
+        void next();
+      };
+      if (!local && typeof Audio !== "undefined") {
+        try {
+          const res = await fetch("/api/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text,
+              voice: this.state.voice === "Charon" ? "Charon" : "Kore",
+            }),
+            signal: controller.signal,
+          });
+          if (!res.ok) throw Error();
+          const blob = await res.blob();
+          if (id !== this.version) return;
+          const url = URL.createObjectURL(blob);
+          const release = () => URL.revokeObjectURL(url);
+          controller.signal.addEventListener("abort", release, { once: true });
+          const audio = (this.audio = new Audio(url));
+          audio.playbackRate = this.state.rate;
+          audio.onended = () => {
+            release();
+            end();
+          };
+          audio.onerror = () => {
+            release();
+            if (this.audio === audio)
+              this.stop("Audio failed. Read the transcript.");
+          };
+          await audio.play();
+          if (id === this.version && this.audio === audio)
+            this.timer = setTimeout(
+              () => this.stop("Playback timed out."),
+              60000,
+            );
+          return;
+        } catch {
+          if (id !== this.version) return;
+          local = true;
+          this.audio = undefined;
+          this.update({
+            notice: "Paid speech unavailable. Using the browser voice.",
+          });
+        }
+      }
+      const synth = window.speechSynthesis;
+      if (!synth || !window.SpeechSynthesisUtterance) {
+        this.stop("Speech output is unavailable. Read the transcript below.");
         return;
       }
       try {
-        const u = new window.SpeechSynthesisUtterance(parts[i++]);
+        const u = new window.SpeechSynthesisUtterance(text);
         this.utterance = u;
         u.voice =
           synth.getVoices().find((v) => v.voiceURI === this.state.voice) ||
@@ -252,7 +316,7 @@ export class Session {
         u.lang = u.voice?.lang || this.state.language || navigator.language;
         u.rate = this.state.rate;
         u.onend = () => {
-          if (this.utterance === u) next();
+          if (this.utterance === u) end();
         };
         u.onerror = () => {
           if (this.utterance === u)
@@ -264,7 +328,21 @@ export class Session {
         this.stop("Could not play speech. Try another voice.");
       }
     };
-    next();
+    return (answer: string, final = false) => {
+      const remaining = answer.slice(offset);
+      const fences = remaining.split("```");
+      const safe =
+        fences.length % 2 ? remaining : fences.slice(0, -1).join("```");
+      const stop = final
+        ? safe.length
+        : safe.match(/^[\s\S]*[.!?।](?=\s)/u)?.[0].length || 0;
+      if (stop && safe.slice(0, stop).split("```").length % 2) {
+        parts.push(...speechParts(safe.slice(0, stop)));
+        offset += stop;
+      }
+      finished = final;
+      void next();
+    };
   }
   async send() {
     const { draft, stage, turns, thread, project, mode } = this.state;
@@ -273,6 +351,7 @@ export class Session {
     clearTimeout(this.timer);
     const id = ++this.version,
       index = turns.length;
+    const read = this.reader(id);
     const controller = new AbortController();
     this.request = controller;
     this.update({
@@ -337,6 +416,7 @@ export class Session {
                 ? "\n\n— " + event.text + " —\n\n"
                 : event.text;
             this.patch(index, { answer });
+            if (this.state.spoken) read(answer);
           }
           if (event.type === "done") done = true;
         }
@@ -352,7 +432,7 @@ export class Session {
           handsFree: false,
           notice: "Review the proposed change below. Hands-free is off.",
         });
-      if (this.state.spoken && answer) this.speak(answer);
+      if (this.state.spoken && answer) read(answer, true);
       else this.resume();
     } catch (e) {
       if (id !== this.version) return;

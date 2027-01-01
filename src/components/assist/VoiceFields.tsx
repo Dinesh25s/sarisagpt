@@ -1,9 +1,10 @@
 "use client";
-import type { Preferences } from "@/lib/assist/session";
+import { useState, useEffect, useSyncExternalStore } from "react";
+import { Session, type Preferences } from "@/lib/assist/session";
 export default function VoiceFields({
   s,
   preference,
-  voices,
+
   output,
 }: {
   s: Preferences;
@@ -11,23 +12,15 @@ export default function VoiceFields({
   voices: SpeechSynthesisVoice[];
   output: boolean;
 }) {
+  const [preview] = useState(() => new Session());
+  const state = useSyncExternalStore(
+    preview.subscribe,
+    preview.snapshot,
+    preview.snapshot,
+  );
+  useEffect(() => () => preview.stop(), [preview]);
   const langs = Array.from(
-    new Set(
-      [
-        s.language,
-        "en-US",
-        "en-GB",
-        "en-IN",
-        "es-ES",
-        "fr-FR",
-        "hi-IN",
-        "de-DE",
-        "pt-BR",
-        "ja-JP",
-        "zh-CN",
-        ...voices.map((v) => v.lang),
-      ].filter(Boolean),
-    ),
+    new Set(["en-US", "hi-IN", "te-IN", s.language].filter(Boolean)),
   );
   const language = (tag: string) => {
     try {
@@ -42,7 +35,7 @@ export default function VoiceFields({
         Recognition language
         <select
           value={s.language}
-          onChange={(e) => preference({ language: e.target.value, voice: "" })}
+          onChange={(e) => preference({ language: e.target.value })}
         >
           {langs.map((lang) => (
             <option key={lang} value={lang}>
@@ -72,17 +65,35 @@ export default function VoiceFields({
         Voice
         <select
           disabled={!output}
-          value={s.voice}
+          value={s.voice === "Charon" ? "Charon" : "Kore"}
           onChange={(e) => preference({ voice: e.target.value })}
         >
-          <option value="">Browser default</option>
-          {voices.map((v, i) => (
-            <option value={v.voiceURI} key={i}>
-              {v.name} · {v.lang}
-            </option>
-          ))}
+          <option value="Kore">Female</option>
+          <option value="Charon">Male</option>
         </select>
       </label>
+      {["Kore", "Charon"].map((voice) => (
+        <button
+          key={voice}
+          type="button"
+          onClick={() => {
+            preview.update({ language: s.language, rate: s.rate, voice });
+            preview.speak(
+              s.language.startsWith("hi")
+                ? "नमस्ते, आज आपका दिन कैसा है?"
+                : s.language.startsWith("te")
+                  ? "నమస్కారం, మీకు ఎలా సహాయపడగలను?"
+                  : "Hello, how can I help you today?",
+            );
+          }}
+        >
+          Preview {voice === "Kore" ? "Female" : "Male"}
+        </button>
+      ))}
+      <button type="button" onClick={() => preview.stop()}>
+        Stop preview
+      </button>
+      <small role="status">{state.notice}</small>
       <label>
         Speed · {s.rate.toFixed(1)}×
         <input

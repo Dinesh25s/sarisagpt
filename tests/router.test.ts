@@ -32,7 +32,8 @@ const seed = async () => {
     readFileSync("migrations/20261231000600_assist.sql", "utf8") +
     readFileSync("migrations/20261231000700_settings.sql", "utf8") +
     readFileSync("migrations/20270101000100_live.sql", "utf8") +
-    readFileSync("migrations/20270101000200_modes.sql", "utf8");
+    readFileSync("migrations/20270101000200_modes.sql", "utf8") +
+    readFileSync("migrations/20270101000300_speech.sql", "utf8");
   const socket = process.env.SARISA_TEST_SOCKET;
   if (socket) {
     // Use a fresh database on an isolated local test cluster only.

@@ -327,6 +327,13 @@ function Provider({
         checked={k.enabled}
         onChange={(value) => run({ action: "key", id, value })}
       />
+      {k.kind === "Gemini" && (
+        <Toggle
+          label="Use for speech (I verified paid billing and personal data permission)"
+          checked={k.tts_paid}
+          onChange={(value) => run({ action: "tts", id, value })}
+        />
+      )}
       <Toggle
         label="Allow personal data for all keys on this provider"
         checked={k.personal}

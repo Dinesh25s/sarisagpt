@@ -65,7 +65,7 @@ export async function usage(q: Query, owner: string): Promise<Usage> {
   const [row] = await q<Usage>(
     `with day as (select date_trunc('day',now(),'UTC') start_at)
  select daily,rpm,(start_at+interval '24 hours') as reset,
- (select count(distinct reply)::int from sarisa.usage_events where owner_id=$1 and created_at>=start_at) today,
+ (select count(distinct reply)::int from sarisa.usage_events where owner_id=$1 and model<>'gemini-3.8-flash-lite-tts' and created_at>=start_at) today,
  (select count(*)::int from sarisa.usage_events where owner_id=$1 and created_at>=start_at) calls,
  (select coalesce(sum(coalesce(input_tokens,0)::bigint+coalesce(output_tokens,0)),0)::float8 from sarisa.usage_events where owner_id=$1 and created_at>=start_at) tokens,
  greatest((select count(*)::int from sarisa.usage_events where owner_id=$1 and created_at>now()-interval '1 minute'),(select count(*)::int from sarisa.replies where owner_id=$1 and created_at>now()-interval '1 minute')) as "minute"

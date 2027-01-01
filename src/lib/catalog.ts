@@ -42,6 +42,7 @@ export type KeyInfo = {
   kind: Kind;
   endpoint: string;
   personal: boolean;
+  tts_paid: boolean;
   suffix: string;
   enabled: boolean;
   health: string;
