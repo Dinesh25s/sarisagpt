@@ -1,3 +1,4 @@
+import { choices } from "../chat/modes";
 import { z } from "zod";
 import { providers, type Kind, type Dashboard } from "../catalog";
 import type { Store, Query } from "./db";
@@ -42,6 +43,8 @@ export const command = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("save"),
+    modes: z.partialRecord(z.enum(choices), integer(9999)).optional(),
+    max_output: integer(128000, 256).optional(),
     id,
     model: z.string().min(1).max(181),
     tier: integer(3),
@@ -261,9 +264,9 @@ export async function change(
           );
         check(
           await q(
-            `insert into sarisa.models(kid,model,tier,priority,context_size,input_price,output_price,tools,images)
- select id,$2,$3,$4,$5,$6,$7,$8,$9 from sarisa.keys where id=$1 and catalog ? $2
- on conflict(kid,model) do update set tier=$3,priority=$4,context_size=$5,input_price=$6,output_price=$7,tools=$8,images=$9,revision=sarisa.models.revision+1,enabled=false,tested=false returning id`,
+            `insert into sarisa.models(kid,model,tier,priority,context_size,input_price,output_price,tools,images,modes,max_output)
+ select id,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11 from sarisa.keys where id=$1 and catalog ? $2
+ on conflict(kid,model) do update set tier=$3,priority=$4,context_size=$5,input_price=$6,output_price=$7,tools=$8,images=$9,modes=$10::jsonb,max_output=$11,revision=sarisa.models.revision+1,enabled=false,tested=false returning id`,
             [
               c.id,
               c.model,
@@ -274,6 +277,8 @@ export async function change(
               c.output_price,
               c.tools,
               c.images,
+              JSON.stringify(c.modes || { Instant: c.priority }),
+              c.max_output || 1500,
             ],
           ),
         );

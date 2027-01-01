@@ -85,6 +85,15 @@ export default function Assist({ owner }: { owner: string }) {
       } catch {
         session.update({ language: navigator.language, spoken: !!synth });
       }
+      const params = new URLSearchParams(location.search);
+      if (params.has("voice")) {
+        session.update({
+          thread: params.get("c") || undefined,
+          project: params.get("p") || "",
+          handsFree: true,
+        });
+        document.body.classList.add("voice-screen");
+      }
       const memory = new URLSearchParams(location.search).get("memory");
       if (memory) {
         pick(memory);
@@ -104,6 +113,7 @@ export default function Assist({ owner }: { owner: string }) {
     window.addEventListener("pagehide", leave);
     window.addEventListener("keydown", escape);
     return () => {
+      document.body.classList.remove("voice-screen");
       mounted = false;
       clearTimeout(timer);
       leave();

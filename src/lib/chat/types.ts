@@ -34,6 +34,7 @@ export type Turn = {
   retry_of?: string;
 };
 export type RequestChat = {
+  answerMode?: import("./modes").AnswerMode;
   assist?: boolean;
   project?: string;
   conversation?: string;

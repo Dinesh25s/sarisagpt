@@ -1,3 +1,4 @@
+import { choices } from "./modes";
 import { z } from "zod";
 import { names, type Mode } from "./types";
 const filename = z.string().trim().min(1).max(180);
@@ -23,6 +24,7 @@ const attachment = z.union([
 ]);
 export const requestSchema = z
   .object({
+    answerMode: z.enum(choices).optional(),
     assist: z.boolean().optional(),
     project: z.uuid().optional(),
     prompt: z.string().trim().min(1).max(12000),

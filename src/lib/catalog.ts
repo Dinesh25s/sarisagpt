@@ -20,6 +20,8 @@ export type Limits = {
   premium: boolean;
 };
 export type Model = {
+  modes?: Record<string, number>;
+  max_output?: number;
   id: string;
   kid: string;
   model: string;

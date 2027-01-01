@@ -557,3 +557,4 @@ summary,
     padding: 60px 6vw;
   }
 }
+.voice-screen .workspace>aside{display:none}.voice-screen .workspace{grid-template-columns:1fr}.voice-screen .area{position:fixed;inset:0;z-index:20;background:var(--bg)}

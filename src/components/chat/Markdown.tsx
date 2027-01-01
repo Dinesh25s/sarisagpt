@@ -41,6 +41,31 @@ function Code({ children }: { children?: ReactNode }) {
   return (
     <div className="code-block">
       <CopyText label="Copy code" read={() => ref.current?.textContent || ""} />
+      <button
+        type="button"
+        onClick={() => {
+          const el = ref.current;
+          const a = document.createElement("a");
+          const lang =
+            el
+              ?.querySelector("code")
+              ?.className.match(/language-([a-z0-9]+)/i)?.[1] || "txt";
+          const ext: Record<string, string> = {
+            javascript: "js",
+            typescript: "ts",
+            python: "py",
+            bash: "sh",
+          };
+          a.download = "snippet." + (ext[lang] || lang);
+          a.href = URL.createObjectURL(
+            new Blob([el?.textContent || ""], { type: "text/plain" }),
+          );
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        }}
+      >
+        Download code
+      </button>
       <pre ref={ref}>{children}</pre>
     </div>
   );

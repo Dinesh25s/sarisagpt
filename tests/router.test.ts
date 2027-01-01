@@ -31,7 +31,8 @@ const seed = async () => {
     readFileSync("migrations/20261231000500_knowledge.sql", "utf8") +
     readFileSync("migrations/20261231000600_assist.sql", "utf8") +
     readFileSync("migrations/20261231000700_settings.sql", "utf8") +
-    readFileSync("migrations/20270101000100_live.sql", "utf8");
+    readFileSync("migrations/20270101000100_live.sql", "utf8") +
+    readFileSync("migrations/20270101000200_modes.sql", "utf8");
   const socket = process.env.SARISA_TEST_SOCKET;
   if (socket) {
     // Use a fresh database on an isolated local test cluster only.
@@ -1373,4 +1374,29 @@ it("uses a local clock and supports three automatic tool rounds", async () => {
   );
   expect(done).toBe(true);
   expect(calls).toBe(4);
+});
+it("honors assigned modes and route output ceilings", async () => {
+  await db.query("update sarisa.models set max_output=2048");
+  const req = {
+    owner: "a",
+    prompt: "test",
+    chat: { mode: "none", files: [], answerMode: "Coding" as const },
+  };
+  expect(await route(db, req, () => {}, ok)).toBe(false);
+  await db.query(
+    `update sarisa.models set modes='{"Coding":1}',context_size=32000`,
+  );
+  let limit = 0;
+  expect(
+    await route(
+      db,
+      req,
+      () => {},
+      async function* (_, c) {
+        limit = c.limit;
+        yield { type: "text", text: "ok" };
+      },
+    ),
+  ).toBe(true);
+  expect(limit).toBe(2048);
 });

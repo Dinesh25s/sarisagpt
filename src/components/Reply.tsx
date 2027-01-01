@@ -16,11 +16,17 @@ import {
 import type { Update } from "@/lib/catalog";
 import "./chat/chat.css";
 type Page = { turns: Turn[]; more: boolean; thread: Thread };
-export default function Reply() {
+export default function Reply({
+  owner,
+  available,
+}: {
+  owner: string;
+  available: string[];
+}) {
   const [current, select] = useState<Thread>();
   const [messages, replace] = useState<Turn[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [web, setWeb] = useState(false);
+  const [, setWeb] = useState(false);
   const [more, paginate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, load] = useState(false);
@@ -388,8 +394,10 @@ export default function Reply() {
         send={send}
         busy={busy}
         stop={() => controller.current?.abort()}
-        web={web}
-        project={!!current?.project}
+        owner={owner}
+        available={available}
+        thread={current?.id}
+        project={current?.project}
       />
       {preview && (
         <Modal title={preview.name} close={() => show(undefined)}>

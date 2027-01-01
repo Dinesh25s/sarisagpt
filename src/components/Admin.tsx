@@ -1,4 +1,5 @@
 "use client";
+import { choices } from "@/lib/chat/modes";
 import { useState, useEffect, type FormEvent } from "react";
 import {
   KeyRound,
@@ -138,6 +139,10 @@ function ModelForm({
     if (
       await run({
         action: "save",
+        max_output: Number(f.get("max_output")),
+        modes: Object.fromEntries(
+          choices.filter((k) => f.get(k)).map((k) => [k, Number(f.get(k))]),
+        ),
         id: item.id,
         model: f.get("model"),
         tier,
@@ -154,6 +159,37 @@ function ModelForm({
   return (
     <form className="box stack" onSubmit={submit}>
       <h2>Configure route</h2>
+      <fieldset>
+        <legend>Mode priorities · blank disables</legend>
+        <div className="cols">
+          {choices.map((k) => (
+            <label key={k}>
+              {k}
+              <input
+                type="number"
+                min={1}
+                max={9999}
+                name={k}
+                defaultValue={
+                  existing?.modes?.[k] ??
+                  (!existing && k === "Instant" ? 1 : "")
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <label>
+          Verified model output ceiling (tokens)
+          <input
+            type="number"
+            min={256}
+            max={128000}
+            name="max_output"
+            required
+            defaultValue={existing?.max_output ?? 1500}
+          />
+        </label>
+      </fieldset>
       <label>
         Model
         <select name="model" defaultValue={existing?.model} required>
@@ -343,7 +379,10 @@ function Provider({
         <div key={m.id} className="route">
           <b>{m.model}</b>
           <small>
-            Tier {m.tier} · Priority {m.priority} ·{" "}
+            {Object.entries(m.modes || {})
+              .map(([k, v]) => k + " #" + v)
+              .join(", ") || "No modes"}{" "}
+            · Tier {m.tier} · Priority {m.priority} ·{" "}
             {m.context_size.toLocaleString()} tokens ·{" "}
             {m.tested ? "Test passed" : "Test required"}
           </small>
@@ -667,7 +706,10 @@ export default function Admin({ owner }: { owner: string }) {
                   <div key={m.id} className="box">
                     <b>{m.model}</b> · {k?.kind} ····{k?.suffix}
                     <small>
-                      Tier {m.tier} · Priority {m.priority} ·{" "}
+                      {Object.entries(m.modes || {})
+                        .map(([k, v]) => k + " #" + v)
+                        .join(", ") || "No modes"}{" "}
+                      · Tier {m.tier} · Priority {m.priority} ·{" "}
                       {m.enabled ? "Enabled" : "Disabled"} ·{" "}
                       {k?.personal
                         ? "Private prompts allowed"
