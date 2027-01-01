@@ -22,13 +22,14 @@ export const schema = z
     use_name: z.boolean(),
     recall_memory: z.boolean(),
     recall_notes: z.boolean(),
+    web_enabled: z.boolean().optional(),
     save_chats: z.boolean(),
     settings_revision: z.number().int().positive(),
   })
   .strict();
 export async function profile(q: Query, owner: string, fallback: string) {
   const [p] = await q<Preferences>(
-    `select coalesce(p.display_name,$2) display_name,m.response_style,m.reply_language,m.instructions,m.use_name,m.recall_memory,m.recall_notes,m.save_chats,m.settings_revision from sarisa.members m left join public.profiles p using(owner_id) where m.owner_id=$1 and not m.disabled`,
+    `select coalesce(p.display_name,$2) display_name,m.response_style,m.reply_language,m.instructions,m.use_name,m.recall_memory,m.recall_notes,m.save_chats,m.web_enabled,m.settings_revision from sarisa.members m left join public.profiles p using(owner_id) where m.owner_id=$1 and not m.disabled`,
     [owner, fallback.slice(0, 80)],
   );
   if (!p) throw new ChatError("Account unavailable.");
@@ -37,7 +38,7 @@ export async function profile(q: Query, owner: string, fallback: string) {
 export async function save(db: Store, owner: string, p: Preferences) {
   return db.transaction(async (q) => {
     const changed = await q(
-      `update sarisa.members set response_style=$3,reply_language=$4,instructions=$5,use_name=$6,recall_memory=$7,recall_notes=$8,save_chats=$9 where owner_id=$1 and settings_revision=$2 and not disabled returning owner_id`,
+      `update sarisa.members set response_style=$3,reply_language=$4,instructions=$5,use_name=$6,recall_memory=$7,recall_notes=$8,save_chats=$9,web_enabled=coalesce($10,web_enabled) where owner_id=$1 and settings_revision=$2 and not disabled returning owner_id`,
       [
         owner,
         p.settings_revision,
@@ -48,6 +49,7 @@ export async function save(db: Store, owner: string, p: Preferences) {
         p.recall_memory,
         p.recall_notes,
         p.save_chats,
+        p.web_enabled,
       ],
     );
     if (!changed.length)
@@ -63,7 +65,7 @@ export async function usage(q: Query, owner: string): Promise<Usage> {
   const [row] = await q<Usage>(
     `with day as (select date_trunc('day',now(),'UTC') start_at)
  select daily,rpm,(start_at+interval '24 hours') as reset,
- (select count(distinct reply)::int from sarisa.usage_events where owner_id=$1 and created_at>=start_at) today,
+ (select count(distinct reply)::int from sarisa.usage_events where owner_id=$1 and model<>'gemini-3.8-flash-lite-tts' and created_at>=start_at) today,
  (select count(*)::int from sarisa.usage_events where owner_id=$1 and created_at>=start_at) calls,
  (select coalesce(sum(coalesce(input_tokens,0)::bigint+coalesce(output_tokens,0)),0)::float8 from sarisa.usage_events where owner_id=$1 and created_at>=start_at) tokens,
  greatest((select count(*)::int from sarisa.usage_events where owner_id=$1 and created_at>now()-interval '1 minute'),(select count(*)::int from sarisa.replies where owner_id=$1 and created_at>now()-interval '1 minute')) as "minute"

@@ -25,6 +25,7 @@ export type Part =
   | { type: "text" | "refusal"; text: string }
   | { type: "tool"; name: string; args: string };
 export type Call = {
+  reasoning?: boolean;
   history?: { prompt: string; answer: string }[];
   pictures?: string[];
   definitions?: ReturnType<typeof import("../chat/tools").definitions>;
@@ -244,7 +245,12 @@ export function payload(kind: Kind, c: Call) {
               : []),
           ],
         })),
-        generationConfig: { maxOutputTokens: c.limit },
+        generationConfig: {
+          maxOutputTokens: c.limit,
+          ...(c.reasoning && /^gemini-3[.\-]/.test(c.model)
+            ? { thinkingConfig: { thinkingLevel: "HIGH" } }
+            : {}),
+        },
         ...(functions.length
           ? {
               tools: [{ functionDeclarations: functions }],
@@ -286,6 +292,9 @@ export function payload(kind: Kind, c: Call) {
         ? [{ role: "system", content: c.system }, ...messages]
         : messages,
       stream: true,
+      ...(kind === "OpenAI" && c.reasoning && /^(gpt-5|o[134])/.test(c.model)
+        ? { reasoning_effort: "high" }
+        : {}),
       [kind === "OpenAI" ? "max_completion_tokens" : "max_tokens"]: c.limit,
       ...(functions.length
         ? {
@@ -409,6 +418,8 @@ export async function* parseStream(
         if (typeof choice?.delta?.content === "string" && choice.delta.content)
           yield { type: "text", text: choice.delta.content };
       }
+      if (["MAX_TOKENS", "length", "max_tokens"].includes(stop))
+        throw new Fault("rejected");
     }
     if (complete) break;
   }

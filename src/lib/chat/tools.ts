@@ -1,3 +1,4 @@
+import { publicQuery, readPage, weather, searchKey } from "./live";
 import { search, indexBatch } from "../knowledge/search";
 import type { Store } from "../router/db";
 import { runOnce } from "../router/tools";
@@ -29,6 +30,12 @@ function define(
   };
 }
 const tools = [
+  define("weather", "Current conditions for a city named by the user", "city"),
+  define(
+    "read_page",
+    "Read a public HTTPS URL supplied in this message",
+    "url",
+  ),
   define(
     "calculator",
     "Evaluate arithmetic with + - * / ^ and parentheses.",
@@ -65,19 +72,19 @@ const tools = [
   ),
   define(
     "search_papers",
-    "Search Crossref using the exact query approved by the user.",
+    "Search Crossref. Use only keywords from the current user message.",
+    "query",
   ),
   define(
     "web_search",
-    "Search Tavily using the exact query approved by the user.",
+    "Search current facts with public keywords from this user message only. Never include private context.",
+    "query",
   ),
 ];
 export function definitions(mode: string, project: string | null) {
   return tools.filter(
     (t) =>
-      (mode === t.name ||
-        (mode === "auto" &&
-          !["web_search", "search_papers"].includes(t.name))) &&
+      (mode === t.name || mode === "auto") &&
       (project || !t.name.includes("project")),
   );
 }
@@ -129,13 +136,13 @@ export function calculate(source: string) {
   if (pos !== tokens.length) throw Error();
   return result;
 }
-async function external(papers: boolean, query: string, signal: AbortSignal) {
-  if (
-    !query.trim() ||
-    query.length > 300 ||
-    (!papers && !process.env.TAVILY_API_KEY)
-  )
-    throw Error();
+async function external(
+  key: string | undefined,
+  papers: boolean,
+  query: string,
+  signal: AbortSignal,
+) {
+  if (!query.trim() || query.length > 300 || (!papers && !key)) throw Error();
   const response = await fetch(
     papers
       ? "https://api.crossref.org/works?rows=5&query.bibliographic=" +
@@ -150,7 +157,7 @@ async function external(papers: boolean, query: string, signal: AbortSignal) {
             method: "POST",
             headers: {
               "content-type": "application/json",
-              authorization: "Bearer " + process.env.TAVILY_API_KEY,
+              authorization: "Bearer " + key,
             },
             body: JSON.stringify({
               query,
@@ -236,14 +243,37 @@ export async function invoke(
               timeZone: chat.zone || "UTC",
             }).format();
             break;
+          case "weather":
+          case "read_page":
           case "web_search":
-          case "search_papers":
-            card.detail = await external(
-              def.name === "search_papers",
-              chat.externalQuery || "",
-              signal,
-            );
+          case "search_papers": {
+            if (prepared.preferences?.web_enabled === false) throw Error();
+            if (def.name === "read_page") {
+              const link = get("url", 1024);
+              if (!prepared.prompt.split(/\s+/).includes(link)) throw Error();
+              card.detail = await readPage(link, signal);
+            } else {
+              const query =
+                chat.externalQuery ||
+                publicQuery(
+                  get(def.name === "weather" ? "city" : "query", 160),
+                  prepared.prompt,
+                );
+              const papers = def.name === "search_papers";
+              card.detail =
+                query +
+                "\n" +
+                (def.name === "weather"
+                  ? await weather(query, signal)
+                  : await external(
+                      papers ? undefined : await searchKey(db.query),
+                      papers,
+                      query,
+                      signal,
+                    ));
+            }
             break;
+          }
           case "search_knowledge": {
             const query = get("query");
             await indexBatch(db.query, owner).catch(() => {});

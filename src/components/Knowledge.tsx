@@ -240,13 +240,33 @@ export default function Knowledge() {
     );
     router.push("/chat?knowledge=1");
   }
+  const [imports, track] = useState<{ file: File; step: string }[]>([]);
   function upload(files: File[]) {
     if (!files.length || draft || !data?.configured) return;
     void run("Uploading", async () => {
       let id;
       try {
-        for (const file of files)
-          id = (await importFile(file, folder, status)).id;
+        track(files.map((file) => ({ file, step: "Queued" })));
+        for (const file of files) {
+          const progress = (step: string) =>
+            track((rows) =>
+              rows.map((row) => (row.file === file ? { file, step } : row)),
+            );
+          try {
+            id = (
+              await importFile(file, folder, (s) =>
+                progress(
+                  s.startsWith("Extracting") ? "Extracting" : "Uploading",
+                ),
+              )
+            ).id;
+            progress("Imported");
+          } catch (e) {
+            progress(
+              "Failed · " + (e instanceof Error ? e.message : "Try again"),
+            );
+          }
+        }
       } finally {
         if (id) await reload(id);
       }
@@ -388,6 +408,38 @@ export default function Knowledge() {
           <ArrowUpRight />
         </button>
       </div>
+      {imports.length > 0 && (
+        <div className="import-progress" role="status">
+          {imports.map(({ file, step }, i) => (
+            <div key={i}>
+              {file.name} · {step}
+              <progress
+                aria-label={file.name}
+                max={3}
+                value={
+                  ["Queued", "Extracting", "Uploading", "Imported"].indexOf(
+                    step,
+                  ) + 0
+                }
+              />
+            </div>
+          ))}
+          {!busy && imports.some((r) => r.step.startsWith("Failed")) && (
+            <button
+              onClick={() =>
+                upload(
+                  imports
+                    .filter((r) => r.step.startsWith("Failed"))
+                    .map((r) => r.file),
+                )
+              }
+            >
+              Retry failed files
+            </button>
+          )}
+          {!busy && <button onClick={() => track([])}>Dismiss</button>}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       <div role="status">
         {busy || indexing || (!data && !error ? "Loading library…" : "")}

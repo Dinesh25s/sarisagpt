@@ -20,6 +20,8 @@ export type Limits = {
   premium: boolean;
 };
 export type Model = {
+  modes?: Record<string, number>;
+  max_output?: number;
   id: string;
   kid: string;
   model: string;
@@ -40,6 +42,7 @@ export type KeyInfo = {
   kind: Kind;
   endpoint: string;
   personal: boolean;
+  tts_paid: boolean;
   suffix: string;
   enabled: boolean;
   health: string;
@@ -52,6 +55,7 @@ export type KeyInfo = {
   micros: number;
 };
 export type Dashboard = {
+  web?: boolean;
   limits: Limits;
   keys: KeyInfo[];
   models: Model[];

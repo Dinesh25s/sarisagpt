@@ -30,7 +30,10 @@ const seed = async () => {
     readFileSync("migrations/20261231000400_projects.sql", "utf8") +
     readFileSync("migrations/20261231000500_knowledge.sql", "utf8") +
     readFileSync("migrations/20261231000600_assist.sql", "utf8") +
-    readFileSync("migrations/20261231000700_settings.sql", "utf8");
+    readFileSync("migrations/20261231000700_settings.sql", "utf8") +
+    readFileSync("migrations/20270101000100_live.sql", "utf8") +
+    readFileSync("migrations/20270101000200_modes.sql", "utf8") +
+    readFileSync("migrations/20270101000300_speech.sql", "utf8");
   const socket = process.env.SARISA_TEST_SOCKET;
   if (socket) {
     // Use a fresh database on an isolated local test cluster only.
@@ -155,7 +158,7 @@ it("locks shared spend across parallel users and retains it after key deletion",
   );
   expect(result.filter(Boolean)).toHaveLength(4);
   await db.query("delete from sarisa.keys");
-  expect((await snapshot(db)).spent).toBe(4096000);
+  expect((await snapshot(db)).spent).toBe(4 * (4096 + 1500) * 200);
   expect(() =>
     command.parse({
       action: "limits",
@@ -356,7 +359,7 @@ it("claims a tool step once across concurrent workers and replays its saved resu
   await Promise.allSettled([call(), call(), call()]);
   expect(await call()).toEqual({ saved: true });
   await expect(runOnce(db, "b", row.id, 1, "save", invoke)).rejects.toThrow();
-  await expect(runOnce(db, "a", row.id, 6, "save", invoke)).rejects.toThrow();
+  await expect(runOnce(db, "a", row.id, 16, "save", invoke)).rejects.toThrow();
   expect(invoke).toHaveBeenCalledTimes(1);
 });
 it("does not fund retries from an exhausted budget", async () => {
@@ -371,7 +374,7 @@ it("does not fund retries from an exhausted budget", async () => {
   }, events);
   expect(calls).toBe(1);
   expect(events.at(-1)?.text).toMatch(/monthly budget/);
-  expect((await snapshot(db)).spent).toBe(2560000);
+  expect((await snapshot(db)).spent).toBe((4096 + 1500) * 500);
 });
 it("tracks reported token estimates without freeing the held budget", async () => {
   await db.query(
@@ -382,7 +385,7 @@ it("tracks reported token estimates without freeing the held budget", async () =
     yield { type: "usage", input: 100, output: 20 };
   });
   const dashboard = await snapshot(db);
-  expect(dashboard.spent).toBe(4096 * 2 + 1024 * 5);
+  expect(dashboard.spent).toBe(4096 * 2 + 1500 * 5);
   expect(dashboard.keys.find((k) => k.kind === "Groq")?.estimated).toBe(300);
 });
 
@@ -526,12 +529,10 @@ it("validates attachments, external search opt-in and calculator input", () => {
   expect(
     requestSchema.safeParse({ prompt: "a", mode: "web_search" }).success,
   ).toBe(false);
-  expect(definitions("auto", null).map((t) => t.name)).not.toContain(
+  expect(definitions("auto", null).map((t) => t.name)).toContain(
     "search_papers",
   );
-  expect(definitions("auto", null).map((t) => t.name)).not.toContain(
-    "web_search",
-  );
+  expect(definitions("auto", null).map((t) => t.name)).toContain("web_search");
 });
 it("uses native image and tool formats in each adapter", () => {
   const call = {
@@ -1347,4 +1348,56 @@ it("rolls back a failed settings transaction and cascades account deletion witho
   expect(
     await db.query("select 1 from sarisa.members where owner_id='b'"),
   ).toHaveLength(1);
+});
+it("uses a local clock and supports three automatic tool rounds", async () => {
+  await db.query("update sarisa.models set tools=true,context_size=16000");
+  let calls = 0;
+  const events: Update[] = [];
+  const done = await route(
+    db,
+    {
+      owner: "a",
+      prompt: "calculate",
+      chat: { mode: "auto", files: [], zone: "Asia/Kolkata" },
+    },
+    (e) => events.push(e),
+    async function* (_, call) {
+      expect(call.system).toContain("Local time");
+      expect(call.system).toContain("web search is off");
+      if (++calls <= 3)
+        yield {
+          type: "tool",
+          name: "calculator",
+          args: JSON.stringify({ expression: calls + "+1" }),
+        };
+      else yield { type: "text", text: "4" };
+    },
+  );
+  expect(done).toBe(true);
+  expect(calls).toBe(4);
+});
+it("honors assigned modes and route output ceilings", async () => {
+  await db.query("update sarisa.models set max_output=2048");
+  const req = {
+    owner: "a",
+    prompt: "test",
+    chat: { mode: "none", files: [], answerMode: "Coding" as const },
+  };
+  expect(await route(db, req, () => {}, ok)).toBe(false);
+  await db.query(
+    `update sarisa.models set modes='{"Coding":1}',context_size=32000`,
+  );
+  let limit = 0;
+  expect(
+    await route(
+      db,
+      req,
+      () => {},
+      async function* (_, c) {
+        limit = c.limit;
+        yield { type: "text", text: "ok" };
+      },
+    ),
+  ).toBe(true);
+  expect(limit).toBe(2048);
 });

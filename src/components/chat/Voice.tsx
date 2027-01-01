@@ -26,6 +26,7 @@ export function Voice({
   disabled: boolean;
   recording: (v: boolean) => void;
 }) {
+  const [lang, language] = useState("en-US");
   const ref = useRef<Speech | null>(null);
   const [listening, set] = useState(false);
   useEffect(
@@ -54,7 +55,7 @@ export function Voice({
     }
     const speech = new Recognition();
     ref.current = speech;
-    speech.lang = navigator.language;
+    speech.lang = lang;
     speech.continuous = true;
     speech.interimResults = true;
     speech.onresult = (e) => {
@@ -87,16 +88,29 @@ export function Voice({
     }
   }
   return (
-    <button
-      type="button"
-      className={listening ? "recording" : ""}
-      disabled={disabled}
-      aria-label={listening ? "Stop dictation" : "Dictate message"}
-      aria-pressed={listening}
-      title="Browser dictation may send audio to your browser’s speech service"
-      onClick={toggle}
-    >
-      {listening ? <MicOff size={19} /> : <Mic size={19} />}
-    </button>
+    <>
+      <select
+        style={{ width: 48, fontSize: 12 }}
+        aria-label="Dictation language"
+        disabled={disabled || listening}
+        value={lang}
+        onChange={(e) => language(e.target.value)}
+      >
+        <option value="en-US">EN · English</option>
+        <option value="te-IN">TE · Telugu</option>
+        <option value="hi-IN">HI · Hindi</option>
+      </select>
+      <button
+        type="button"
+        className={listening ? "recording" : ""}
+        disabled={disabled}
+        aria-label={listening ? "Stop dictation" : "Dictate message"}
+        aria-pressed={listening}
+        title="Browser dictation may send audio to your browser’s speech service"
+        onClick={toggle}
+      >
+        {listening ? <MicOff size={19} /> : <Mic size={19} />}
+      </button>
+    </>
   );
 }

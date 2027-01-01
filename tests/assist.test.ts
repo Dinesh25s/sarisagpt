@@ -165,3 +165,14 @@ it("pauses hands-free when a proposed change requires a decision", async () => {
   expect(s.snapshot().turns[0].cards[0].state).toBe("confirm");
   expect(fetchReply).toHaveBeenCalledOnce();
 });
+it("announces device fallback when paid audio is unavailable", async () => {
+  vi.stubGlobal("Audio", class {});
+  fetchReply.mockResolvedValueOnce(new Response(null, { status: 429 }));
+  const session = new Session();
+  session.update({ voice: "Charon", language: "te-IN" });
+  session.speak("నమస్కారం.");
+  await vi.waitFor(() => expect(synth.speak).toHaveBeenCalledOnce());
+  expect(session.snapshot().notice).toContain("browser voice");
+  expect(synth.speak.mock.calls[0][0].lang).toBe("te-IN");
+  session.stop();
+});

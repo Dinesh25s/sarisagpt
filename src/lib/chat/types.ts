@@ -34,10 +34,12 @@ export type Turn = {
   retry_of?: string;
 };
 export type RequestChat = {
+  answerMode?: import("./modes").AnswerMode;
   assist?: boolean;
   project?: string;
   conversation?: string;
   retry?: string;
+  resume?: string;
   files: Attachment[];
   mode: string;
   externalQuery?: string;
@@ -54,6 +56,8 @@ export const names = {
   save_memory: "Save memory",
   add_file_to_project: "Add file to project",
   search_papers: "Search papers",
+  weather: "Weather",
+  read_page: "Read web page",
   web_search: "Web search",
 };
 export type Mode = keyof typeof names;

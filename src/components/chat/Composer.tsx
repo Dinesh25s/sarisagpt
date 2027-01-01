@@ -1,39 +1,56 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
 import {
   Paperclip,
   X,
   ArrowUp,
   Square,
-  SlidersHorizontal,
+  AudioLines,
   ChevronDown,
   FileText,
 } from "lucide-react";
 import { accepted, extract } from "@/lib/chat/files";
-import {
-  names,
-  type Attachment,
-  type Mode,
-  type RequestChat,
-} from "@/lib/chat/types";
+import { type Attachment, type Mode, type RequestChat } from "@/lib/chat/types";
+import { choices, type AnswerMode } from "@/lib/chat/modes";
 import { Voice } from "./Voice";
 
 export function Composer({
   send,
   busy,
   stop,
-  web,
+  owner,
+  available,
+  thread,
   project,
 }: {
   send: (message: string, settings: RequestChat) => Promise<boolean>;
   busy: boolean;
   stop: () => void;
-  web: boolean;
-  project: boolean;
+  owner: string;
+  available: string[];
+  thread?: string;
+  project?: string | null;
 }) {
+  const router = useRouter();
   const [draft, update] = useState("");
   const [mode, setMode] = useState<Mode>("auto");
-  const [query, setQuery] = useState("");
+  const pref = "answer-mode:" + owner;
+  const [choice, setChoice] = useState<AnswerMode>("Instant");
+  useEffect(() => {
+    const id = setTimeout(() => {
+      let v: string | null = null;
+      try {
+        v = localStorage.getItem(pref);
+      } catch {}
+      setChoice(
+        choices.find((k) => k === v && available.includes(k)) ||
+          choices.find((k) => available.includes(k)) ||
+          "Instant",
+      );
+    }, 0);
+    return () => clearTimeout(id);
+  }, [pref, available]);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [error, notice] = useState("");
   const [working, work] = useState(false);
@@ -49,7 +66,7 @@ export function Composer({
       return () => clearTimeout(timer);
     }
   }, []);
-  const external = mode === "web_search" || mode === "search_papers";
+
   async function attach(items: File[]) {
     if (busy || working || !items.length) return;
     if (items.length + files.length > 4) {
@@ -82,7 +99,7 @@ export function Composer({
       working ||
       busy ||
       listening ||
-      (external && !query.trim())
+      !available.includes(choice)
     )
       return;
     notice("");
@@ -90,13 +107,12 @@ export function Composer({
       settings = {
         files,
         mode,
-        externalQuery: external ? query.trim() : undefined,
+        answerMode: choice,
       };
     if (await send(message, settings)) {
       update("");
       setFiles([]);
       setMode("auto");
-      setQuery("");
     }
   }
   return (
@@ -157,20 +173,6 @@ export function Composer({
             }
           }}
         />
-        {external && (
-          <label>
-            Send only this search query to{" "}
-            {mode === "web_search" ? "Tavily" : "Crossref"}
-            <input
-              name="query"
-              maxLength={300}
-              required
-              disabled={busy}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-        )}
         <div className="composer-row">
           <input
             ref={upload}
@@ -192,36 +194,29 @@ export function Composer({
           >
             <Paperclip size={19} />
           </button>
+          <div className="spacer" />
           <div className="tool-choice">
-            <SlidersHorizontal size={16} />
-            <span>{mode === "auto" ? "Tools" : names[mode]}</span>
+            <span>{choice}</span>
             <ChevronDown size={14} />
             <select
-              aria-label="Choose tool"
-              value={mode}
+              aria-label="Answer mode"
+              value={choice}
               disabled={busy}
-              onChange={(e) => setMode(e.target.value as Mode)}
+              onChange={(e) => {
+                setChoice(e.target.value as AnswerMode);
+                try {
+                  localStorage.setItem(pref, e.target.value);
+                } catch {}
+              }}
             >
-              {(Object.keys(names) as Mode[]).map((k) => (
-                <option
-                  key={k}
-                  value={k}
-                  disabled={
-                    (k === "web_search" && !web) ||
-                    (k.includes("project") && !project)
-                  }
-                >
-                  {names[k]}
-                  {k === "web_search" && !web
-                    ? " (key required)"
-                    : k.includes("project") && !project
-                      ? " (move chat to project first)"
-                      : ""}
+              {choices.map((k) => (
+                <option key={k} value={k} disabled={!available.includes(k)}>
+                  {k}
+                  {available.includes(k) ? "" : " · No eligible model"}
                 </option>
               ))}
             </select>
           </div>
-          <div className="spacer" />
           <Voice
             draft={draft}
             update={update}
@@ -229,6 +224,20 @@ export function Composer({
             disabled={busy}
             recording={record}
           />
+          <button
+            type="button"
+            disabled={busy || listening}
+            aria-label="Voice mode"
+            onClick={() =>
+              router.push(
+                "/assist?voice=1" +
+                  (thread ? "&c=" + encodeURIComponent(thread) : "") +
+                  (project ? "&p=" + encodeURIComponent(project) : ""),
+              )
+            }
+          >
+            <AudioLines size={18} />
+          </button>
           {busy ? (
             <button
               type="button"
@@ -247,7 +256,7 @@ export function Composer({
                 !draft.trim() ||
                 working ||
                 listening ||
-                (external && !query.trim())
+                !available.includes(choice)
               }
             >
               <ArrowUp size={20} />
@@ -257,6 +266,9 @@ export function Composer({
       </form>
       <small role="status">
         {error ||
+          (!available.length
+            ? "No eligible model. Ask an administrator to enable a tested route."
+            : "") ||
           (working
             ? "Reading attachments…"
             : listening

@@ -85,6 +85,15 @@ export default function Assist({ owner }: { owner: string }) {
       } catch {
         session.update({ language: navigator.language, spoken: !!synth });
       }
+      const params = new URLSearchParams(location.search);
+      if (params.has("voice")) {
+        session.update({
+          thread: params.get("c") || undefined,
+          project: params.get("p") || "",
+          handsFree: false,
+        });
+        document.body.classList.add("voice-screen");
+      }
       const memory = new URLSearchParams(location.search).get("memory");
       if (memory) {
         pick(memory);
@@ -104,6 +113,7 @@ export default function Assist({ owner }: { owner: string }) {
     window.addEventListener("pagehide", leave);
     window.addEventListener("keydown", escape);
     return () => {
+      document.body.classList.remove("voice-screen");
       mounted = false;
       clearTimeout(timer);
       leave();
@@ -302,7 +312,7 @@ export default function Assist({ owner }: { owner: string }) {
         <section className="as-conversation">
           <header>
             <h2>Conversation</h2>
-            {s.thread && <a href={"/chat?c=" + s.thread}>Open chat</a>}
+            <a href={s.thread ? "/chat?c=" + s.thread : "/chat"}>Open chat</a>
           </header>
           <div
             className="as-log"

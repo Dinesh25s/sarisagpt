@@ -83,6 +83,11 @@ export function History({
   const [notice, message] = useState("Loading…");
   const [error, show] = useState("");
   const [refresh, update] = useState(0);
+  useEffect(() => {
+    const changed = () => update((v) => v + 1);
+    window.addEventListener("history-refresh", changed);
+    return () => window.removeEventListener("history-refresh", changed);
+  }, []);
   const [saving, save] = useState(false);
   useEffect(() => {
     const frame = requestAnimationFrame(() =>
@@ -124,6 +129,7 @@ export function History({
   function choose(t?: Thread) {
     setDrawer(false);
     setSearch("");
+    window.dispatchEvent(new Event("close-drawer"));
     open(t);
   }
   function manage(t: Thread) {
@@ -132,6 +138,23 @@ export function History({
     dest(t.project || "");
     show("");
   }
+  const row = (t: Thread) => (
+    <div className={current === t.id ? "chosen" : ""} key={t.id}>
+      <button disabled={busy} title={t.title} onClick={() => choose(t)}>
+        <span>{t.title}</span>
+        {t.project && (
+          <small>{projects.find((p) => p.id === t.project)?.title}</small>
+        )}
+      </button>
+      <button
+        disabled={busy}
+        aria-label={"Manage " + t.title}
+        onClick={() => manage(t)}
+      >
+        <Ellipsis size={17} />
+      </button>
+    </div>
+  );
   const recent = (
     <section className="history-panel">
       <button className="new-chat" disabled={busy} onClick={() => choose()}>
@@ -148,7 +171,7 @@ export function History({
           maxLength={150}
         />
       </div>
-      <h3>{search ? "Results" : "Recent chats"}</h3>
+      <h3>{search ? "Results" : "Chats"}</h3>
       {notice && (
         <p>
           {notice}
@@ -158,23 +181,25 @@ export function History({
         </p>
       )}
       <div className="history-items">
-        {threads.map((t) => (
-          <div className={current === t.id ? "chosen" : ""} key={t.id}>
-            <button disabled={busy} title={t.title} onClick={() => choose(t)}>
-              <span>{t.title}</span>
-              {t.project && (
-                <small>{projects.find((p) => p.id === t.project)?.title}</small>
-              )}
-            </button>
-            <button
-              disabled={busy}
-              aria-label={"Manage " + t.title}
-              onClick={() => manage(t)}
-            >
-              <Ellipsis size={17} />
-            </button>
-          </div>
-        ))}
+        {threads.filter((t) => search || !t.project).map((t) => row(t))}
+        {!search && (
+          <>
+            <h3>Projects</h3>
+            {projects.map((p) => (
+              <details
+                key={p.id}
+                open={threads.some(
+                  (t) => t.project === p.id && t.id === current,
+                )}
+              >
+                <summary>{p.title}</summary>
+                {!p.archived && <a href={"/chat?p=" + p.id}>+ New chat</a>}
+                {threads.filter((t) => t.project === p.id).map(row)}
+              </details>
+            ))}
+            {!projects.length && <a href="/projects">Create a project</a>}
+          </>
+        )}
       </div>
     </section>
   );
@@ -194,6 +219,19 @@ export function History({
         project = created.id;
       }
       await api("", { action, id: editing.id, title, project });
+      setThreads((list) =>
+        action === "delete"
+          ? list.filter((t) => t.id !== editing.id)
+          : list.map((t) =>
+              t.id !== editing.id
+                ? t
+                : {
+                    ...t,
+                    project,
+                    title: action === "rename" ? title : t.title,
+                  },
+            ),
+      );
       if (current === editing.id) {
         if (action === "delete") choose();
         else

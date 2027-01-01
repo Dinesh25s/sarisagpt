@@ -491,6 +491,14 @@ export default function Profile({
               <label>
                 <input
                   type="checkbox"
+                  checked={draft.web_enabled !== false}
+                  onChange={(e) => update({ web_enabled: e.target.checked })}
+                />{" "}
+                Allow web search, papers, weather and public pages
+              </label>
+              <label>
+                <input
+                  type="checkbox"
                   checked={draft.save_chats}
                   onChange={(e) => update({ save_chats: e.target.checked })}
                 />{" "}

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { choices } from "@/lib/chat/modes";
 import { SquarePen, RotateCcw, FileText, ArrowDown } from "lucide-react";
 import { Card, Sources } from "./chat/Card";
 import { Mark } from "./Brand";
@@ -16,17 +17,35 @@ import {
 import type { Update } from "@/lib/catalog";
 import "./chat/chat.css";
 type Page = { turns: Turn[]; more: boolean; thread: Thread };
-export default function Reply() {
+export default function Reply({
+  owner,
+  available,
+}: {
+  owner: string;
+  available: string[];
+}) {
   const [current, select] = useState<Thread>();
   const [messages, replace] = useState<Turn[]>([]);
+  const [pendingProject, assign] = useState<string>();
   const [projects, setProjects] = useState<Project[]>([]);
-  const [web, setWeb] = useState(false);
+  const [, setWeb] = useState(false);
   const [more, paginate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, load] = useState(false);
   const [notice, report] = useState("");
   const [version, refresh] = useState(0);
   const [composer, restart] = useState(0);
+  const [editing, edit] = useState<Turn>();
+  function selectedMode() {
+    let value: string | null = null;
+    try {
+      value = localStorage.getItem("answer-mode:" + owner);
+    } catch {}
+    return (
+      choices.find((k) => k === value && available.includes(k)) ||
+      choices.find((k) => available.includes(k))
+    );
+  }
   const [preview, show] = useState<Attachment>();
   const [away, setAway] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
@@ -34,6 +53,7 @@ export default function Reply() {
   const controller = useRef<AbortController | null>(null);
   const cursor = useRef(0);
   const choose = useCallback(async (t?: Thread) => {
+    assign(undefined);
     const request = ++cursor.current;
     report("");
     restart((i) => i + 1);
@@ -64,6 +84,8 @@ export default function Reply() {
   useEffect(() => {
     const id = new URLSearchParams(location.search).get("c");
     const timer = setTimeout(() => {
+      if (!id)
+        assign(new URLSearchParams(location.search).get("p") || undefined);
       if (id) choose({ id, title: "", project: null, updated_at: "" });
     }, 0);
     return () => {
@@ -131,6 +153,7 @@ export default function Reply() {
           ...settings,
           prompt,
           conversation: current?.id,
+          project: current ? undefined : pendingProject,
           zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
         signal: abort.signal,
@@ -172,7 +195,7 @@ export default function Reply() {
               select({
                 id: event.thread,
                 title: prompt.slice(0, 90),
-                project: null,
+                project: pendingProject || null,
                 updated_at: "",
               });
               window.history.replaceState(null, "", "/chat?c=" + event.thread);
@@ -239,11 +262,12 @@ export default function Reply() {
           onProjects={setProjects}
         />
         <span>
-          {current?.project && (
+          {(current?.project || pendingProject) && (
             <small>
-              <a href={"/projects?p=" + current.project}>
-                {projects.find((p) => p.id === current.project)?.title ||
-                  "Project"}
+              <a href={"/projects?p=" + (current?.project || pendingProject)}>
+                {projects.find(
+                  (p) => p.id === (current?.project || pendingProject),
+                )?.title || "Project"}
               </a>{" "}
               /{" "}
             </small>
@@ -341,6 +365,29 @@ export default function Reply() {
                       </p>
                     )}
                     <div className="response-actions">
+                      <button disabled={disabled} onClick={() => edit(m)}>
+                        Edit &amp; resend
+                      </button>
+                      {m.answer &&
+                        m.status !== "complete" &&
+                        i === messages.length - 1 &&
+                        !disabled && (
+                          <button
+                            onClick={() =>
+                              send(
+                                "Continue from the last sentence without repeating the previous answer.",
+                                {
+                                  resume: m.id,
+                                  files: [],
+                                  mode: "auto",
+                                  answerMode: selectedMode(),
+                                },
+                              )
+                            }
+                          >
+                            Continue
+                          </button>
+                        )}
                       {m.answer && (
                         <CopyText label="Copy response" read={() => m.answer} />
                       )}
@@ -349,6 +396,7 @@ export default function Reply() {
                           onClick={() =>
                             send(m.prompt, {
                               retry: m.id,
+                              answerMode: selectedMode(),
                               files: [],
                               mode: "auto",
                             })
@@ -388,9 +436,48 @@ export default function Reply() {
         send={send}
         busy={busy}
         stop={() => controller.current?.abort()}
-        web={web}
-        project={!!current?.project}
+        owner={owner}
+        available={available}
+        thread={current?.id}
+        project={current?.project || pendingProject}
       />
+      {editing && (
+        <Modal
+          title="Edit and send as a new message"
+          close={() => edit(undefined)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const text = String(
+                new FormData(e.currentTarget).get("prompt"),
+              ).trim();
+              if (text) {
+                edit(undefined);
+                void send(text, {
+                  files: [],
+                  mode: "auto",
+                  answerMode: selectedMode(),
+                });
+              }
+            }}
+          >
+            <textarea
+              name="prompt"
+              required
+              maxLength={12000}
+              aria-label="Edited message"
+              defaultValue={editing.prompt}
+            />
+            {editing.files.length > 0 && (
+              <p>
+                Only the text will be sent. Attachments stay with the original.
+              </p>
+            )}
+            <button className="primary">Send</button>
+          </form>
+        </Modal>
+      )}
       {preview && (
         <Modal title={preview.name} close={() => show(undefined)}>
           {"text" in preview ? (

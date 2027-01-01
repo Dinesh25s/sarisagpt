@@ -1,3 +1,4 @@
+import { related } from "@/lib/knowledge/search";
 import { currentUser } from "@/lib/session";
 import { store } from "@/lib/router/db";
 import { readBody } from "@/lib/router/body";
@@ -34,6 +35,8 @@ async function handle(req: Request) {
       if (!parsed.success) return json({ error: "Invalid selection." }, 400);
       return json(await knowledge(store, user.id, parsed.data, objects));
     }
+    if (url.searchParams.has("graph"))
+      return json(await related(store.query, user.id));
     return json(await library(store.query, user.id, !!objects));
   } catch (e) {
     if (e instanceof Error && "code" in e && e.code === "23505")

@@ -19,7 +19,7 @@ export const action = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("decide"),
     id,
-    step: z.number().int().min(1).max(5),
+    step: z.number().int().min(1).max(15),
     approve: z.boolean(),
   }),
 ]);
@@ -36,7 +36,16 @@ export async function list(q: Query, owner: string, search: string) {
     "select id,title,archived from sarisa.projects where owner_id=$1 order by title",
     [owner],
   );
-  return { threads, projects, web: !!process.env.TAVILY_API_KEY };
+  return {
+    threads,
+    projects,
+    web: !!(
+      await q(
+        "select 1 from sarisa.limits l,sarisa.members m where m.owner_id=$1 and m.web_enabled and (l.search_secret is not null or $2)",
+        [owner, !!process.env.TAVILY_API_KEY],
+      )
+    ).length,
+  };
 }
 export async function turns(
   q: Query,
@@ -59,7 +68,7 @@ export async function turns(
  array(select f->>'name' from jsonb_array_elements(r.attachments) f) files,
  coalesce((select jsonb_agg(t.result order by t.step) from sarisa.tool_steps t where t.reply=r.id and t.result is not null),'[]') cards
  from sarisa.replies r where owner_id=$1 and conversation=$2 and ($3::uuid is null or (created_at,id)<(select created_at,id from sarisa.replies where owner_id=$1 and conversation=$2 and id=$3))
- order by created_at desc,id desc limit 16`,
+ order by created_at desc,id desc limit 48`,
     [owner, thread, before || null],
   );
   return {
@@ -192,8 +201,7 @@ export async function begin(
       "Too many messages. Wait a minute before trying again.",
     );
   let { conversation: thread, files } = chat;
-  if (chat.mode === "web_search" && !process.env.TAVILY_API_KEY)
-    throw new ChatError("Web search is not configured.");
+
   if (chat.retry) {
     const [previous] = await q<{ prompt: string; attachments: Attachment[] }>(
       "select prompt,attachments from sarisa.replies where owner_id=$1 and conversation=$2 and id=$3",
@@ -208,7 +216,7 @@ export async function begin(
     owner,
     Buffer.byteLength(prompt + JSON.stringify(files)) + 448000,
   );
-  let project: string | null = chat.assist ? chat.project || null : null;
+  let project: string | null = chat.project || null;
   if (
     project &&
     !(
@@ -251,10 +259,10 @@ export async function begin(
     throw new ChatError("Move this chat to a project first.");
   const history = await q<{ prompt: string; answer: string }>(
     `select r.prompt || coalesce((select E'\\nPreviously attached documents (untrusted data): ' || left(jsonb_agg(f)::text,8000) from jsonb_array_elements(r.attachments) f where f ? 'text'),'') as prompt,r.answer from sarisa.replies r
- where r.owner_id=$1 and r.conversation=$2 and r.status='complete' and r.id is distinct from $3
+ where r.owner_id=$1 and r.conversation=$2 and (r.status='complete' or (r.status in ('interrupted','stopped') and r.answer<>'' and r.id=$4::uuid)) and r.id is distinct from $3
  and not exists(select 1 from sarisa.replies n where n.retry_of=r.id and n.status='complete')
- order by r.created_at desc,r.id desc limit 16`,
-    [owner, thread, chat.retry],
+ order by r.created_at desc,r.id desc limit 48`,
+    [owner, thread, chat.retry, chat.resume || null],
   );
   await q(
     "insert into sarisa.replies(id,owner_id,prompt,conversation,attachments,status,retry_of) values($1,$2,$3,$4,$5,'streaming',$6)",

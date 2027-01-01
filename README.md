@@ -1,5 +1,6 @@
-# Sarisa GPT · Phase 7
+# Sarisa GPT · v4 preview
 
+See the [v4 preview guide](docs/rebuild/v4.md) for migrations, routing, voice privacy and acceptance checks.
 Next.js 16 and Amplify Gen 3. This branch replaces the legacy application. The archived source is available at commit 8b969e3 and local tag v2-archive. Review [the baseline](docs/rebuild/phase-0.md) and [retired files](docs/rebuild/cleanup.md).
 
 ## Run locally

@@ -10,7 +10,11 @@ import {
   Shield,
   AudioLines,
 } from "lucide-react";
-import { useState } from "react";
+import "./chat/chat.css";
+import { History } from "./chat/History";
+import { PanelLeft } from "lucide-react";
+const noop = () => {};
+import { useState, useEffect } from "react";
 import { backend } from "@/lib/client";
 import { Brand } from "./Brand";
 import { Theme } from "./Theme";
@@ -52,14 +56,71 @@ export default function Shell({
   admin: boolean;
 }) {
   const path = usePathname();
+  const [collapsed, collapse] = useState(false),
+    [drawer, show] = useState(false);
+  function toggle() {
+    if (matchMedia("(max-width:850px)").matches) show((v) => !v);
+    else
+      collapse((v) => {
+        try {
+          localStorage.setItem("panel-hidden", String(!v));
+        } catch {}
+        return !v;
+      });
+  }
+  useEffect(() => {
+    const timer = requestAnimationFrame(() => {
+      try {
+        collapse(localStorage.getItem("panel-hidden") === "true");
+      } catch {}
+    });
+    const close = () => show(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("close-drawer", close);
+    return () => {
+      cancelAnimationFrame(timer);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("close-drawer", close);
+    };
+  }, []);
   return (
-    <div className="workspace">
-      <aside>
+    <div
+      className={
+        "workspace" +
+        (collapsed ? " collapsed" : "") +
+        (drawer ? " drawer-open" : "")
+      }
+    >
+      <button
+        className="panel-toggle"
+        aria-label="Toggle sidebar"
+        aria-keyshortcuts="Control+B Meta+B"
+        aria-controls="workspace-panel"
+        onClick={toggle}
+      >
+        <PanelLeft size={19} />
+      </button>
+      {drawer && (
+        <button
+          className="shade"
+          onClick={() => show(false)}
+          aria-label="Close sidebar"
+        />
+      )}
+      <aside id="workspace-panel">
         <Brand />
         <nav aria-label="Workspace">
           {routes.map(([label, href, Icon]) =>
             label === "Admin" && !admin ? null : (
               <Link
+                onClick={() => show(false)}
                 key={href}
                 href={href}
                 aria-current={path === href ? "page" : undefined}
@@ -71,7 +132,18 @@ export default function Shell({
             ),
           )}
         </nav>
-        {path === "/chat" && <div id="chat-history-slot" />}
+        <div id="chat-history-slot" />
+        {path !== "/chat" && (
+          <History
+            key={path}
+            busy={false}
+            version={0}
+            onProjects={noop}
+            onWeb={noop}
+            changed={noop}
+            open={(t) => location.assign(t ? "/chat?c=" + t.id : "/chat")}
+          />
+        )}
         <Logout />
       </aside>
       <main className="area">
