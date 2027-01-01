@@ -546,7 +546,7 @@ export async function route(
     problem = deadline.aborted
       ? "Time limit reached. Ask to continue from the last sentence."
       : answer
-        ? "The response was interrupted. Regenerate to start again."
+        ? "Reply interrupted. Continue or regenerate."
         : stop.aborted
           ? "Request timed out."
           : reason.message;

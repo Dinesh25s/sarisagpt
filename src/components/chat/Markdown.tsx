@@ -32,7 +32,9 @@ export function CopyText({
       }}
     >
       {status === "Copied" ? <Check size={15} /> : <Copy size={15} />}
-      <span role="status">{status}</span>
+      <span className="copy-toast" role="status">
+        {status}
+      </span>
     </button>
   );
 }

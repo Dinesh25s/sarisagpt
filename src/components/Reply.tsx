@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { choices } from "@/lib/chat/modes";
 import { SquarePen, RotateCcw, FileText, ArrowDown } from "lucide-react";
 import { Card, Sources } from "./chat/Card";
 import { Mark } from "./Brand";
@@ -34,6 +35,17 @@ export default function Reply({
   const [notice, report] = useState("");
   const [version, refresh] = useState(0);
   const [composer, restart] = useState(0);
+  const [editing, edit] = useState<Turn>();
+  function selectedMode() {
+    let value: string | null = null;
+    try {
+      value = localStorage.getItem("answer-mode:" + owner);
+    } catch {}
+    return (
+      choices.find((k) => k === value && available.includes(k)) ||
+      choices.find((k) => available.includes(k))
+    );
+  }
   const [preview, show] = useState<Attachment>();
   const [away, setAway] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
@@ -353,6 +365,29 @@ export default function Reply({
                       </p>
                     )}
                     <div className="response-actions">
+                      <button disabled={disabled} onClick={() => edit(m)}>
+                        Edit &amp; resend
+                      </button>
+                      {m.answer &&
+                        m.status !== "complete" &&
+                        i === messages.length - 1 &&
+                        !disabled && (
+                          <button
+                            onClick={() =>
+                              send(
+                                "Continue from the last sentence without repeating the previous answer.",
+                                {
+                                  resume: m.id,
+                                  files: [],
+                                  mode: "auto",
+                                  answerMode: selectedMode(),
+                                },
+                              )
+                            }
+                          >
+                            Continue
+                          </button>
+                        )}
                       {m.answer && (
                         <CopyText label="Copy response" read={() => m.answer} />
                       )}
@@ -361,6 +396,7 @@ export default function Reply({
                           onClick={() =>
                             send(m.prompt, {
                               retry: m.id,
+                              answerMode: selectedMode(),
                               files: [],
                               mode: "auto",
                             })
@@ -405,6 +441,43 @@ export default function Reply({
         thread={current?.id}
         project={current?.project || pendingProject}
       />
+      {editing && (
+        <Modal
+          title="Edit and send as a new message"
+          close={() => edit(undefined)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const text = String(
+                new FormData(e.currentTarget).get("prompt"),
+              ).trim();
+              if (text) {
+                edit(undefined);
+                void send(text, {
+                  files: [],
+                  mode: "auto",
+                  answerMode: selectedMode(),
+                });
+              }
+            }}
+          >
+            <textarea
+              name="prompt"
+              required
+              maxLength={12000}
+              aria-label="Edited message"
+              defaultValue={editing.prompt}
+            />
+            {editing.files.length > 0 && (
+              <p>
+                Only the text will be sent. Attachments stay with the original.
+              </p>
+            )}
+            <button className="primary">Send</button>
+          </form>
+        </Modal>
+      )}
       {preview && (
         <Modal title={preview.name} close={() => show(undefined)}>
           {"text" in preview ? (

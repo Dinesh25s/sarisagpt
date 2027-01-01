@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
 import {
   Paperclip,
@@ -31,13 +32,17 @@ export function Composer({
   thread?: string;
   project?: string | null;
 }) {
+  const router = useRouter();
   const [draft, update] = useState("");
   const [mode, setMode] = useState<Mode>("auto");
   const pref = "answer-mode:" + owner;
   const [choice, setChoice] = useState<AnswerMode>("Instant");
   useEffect(() => {
     const id = setTimeout(() => {
-      const v = localStorage.getItem(pref);
+      let v: string | null = null;
+      try {
+        v = localStorage.getItem(pref);
+      } catch {}
       setChoice(
         choices.find((k) => k === v && available.includes(k)) ||
           choices.find((k) => available.includes(k)) ||
@@ -199,7 +204,9 @@ export function Composer({
               disabled={busy}
               onChange={(e) => {
                 setChoice(e.target.value as AnswerMode);
-                localStorage.setItem(pref, e.target.value);
+                try {
+                  localStorage.setItem(pref, e.target.value);
+                } catch {}
               }}
             >
               {choices.map((k) => (
@@ -222,7 +229,7 @@ export function Composer({
             disabled={busy || listening}
             aria-label="Voice mode"
             onClick={() =>
-              location.assign(
+              router.push(
                 "/assist?voice=1" +
                   (thread ? "&c=" + encodeURIComponent(thread) : "") +
                   (project ? "&p=" + encodeURIComponent(project) : ""),

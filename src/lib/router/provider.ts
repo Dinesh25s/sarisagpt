@@ -418,6 +418,8 @@ export async function* parseStream(
         if (typeof choice?.delta?.content === "string" && choice.delta.content)
           yield { type: "text", text: choice.delta.content };
       }
+      if (["MAX_TOKENS", "length", "max_tokens"].includes(stop))
+        throw new Fault("rejected");
     }
     if (complete) break;
   }

@@ -90,7 +90,7 @@ export default function Assist({ owner }: { owner: string }) {
         session.update({
           thread: params.get("c") || undefined,
           project: params.get("p") || "",
-          handsFree: true,
+          handsFree: false,
         });
         document.body.classList.add("voice-screen");
       }
@@ -312,7 +312,7 @@ export default function Assist({ owner }: { owner: string }) {
         <section className="as-conversation">
           <header>
             <h2>Conversation</h2>
-            {s.thread && <a href={"/chat?c=" + s.thread}>Open chat</a>}
+            <a href={s.thread ? "/chat?c=" + s.thread : "/chat"}>Open chat</a>
           </header>
           <div
             className="as-log"

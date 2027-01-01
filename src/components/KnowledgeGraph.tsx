@@ -158,7 +158,7 @@ export default function KnowledgeGraph({
       }),
     );
     const paths = edges.map(
-      ({ a, b, type }) =>
+      ({ a, b }) =>
         new T.QuadraticBezierCurve3(points[a].p, new T.Vector3(), points[b].p),
     );
     const positions = new T.BufferAttribute(

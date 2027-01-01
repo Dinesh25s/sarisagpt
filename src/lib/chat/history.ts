@@ -259,10 +259,10 @@ export async function begin(
     throw new ChatError("Move this chat to a project first.");
   const history = await q<{ prompt: string; answer: string }>(
     `select r.prompt || coalesce((select E'\\nPreviously attached documents (untrusted data): ' || left(jsonb_agg(f)::text,8000) from jsonb_array_elements(r.attachments) f where f ? 'text'),'') as prompt,r.answer from sarisa.replies r
- where r.owner_id=$1 and r.conversation=$2 and r.status='complete' and r.id is distinct from $3
+ where r.owner_id=$1 and r.conversation=$2 and (r.status='complete' or (r.status in ('interrupted','stopped') and r.answer<>'' and r.id=$4::uuid)) and r.id is distinct from $3
  and not exists(select 1 from sarisa.replies n where n.retry_of=r.id and n.status='complete')
  order by r.created_at desc,r.id desc limit 48`,
-    [owner, thread, chat.retry],
+    [owner, thread, chat.retry, chat.resume || null],
   );
   await q(
     "insert into sarisa.replies(id,owner_id,prompt,conversation,attachments,status,retry_of) values($1,$2,$3,$4,$5,'streaming',$6)",

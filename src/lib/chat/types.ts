@@ -39,6 +39,7 @@ export type RequestChat = {
   project?: string;
   conversation?: string;
   retry?: string;
+  resume?: string;
   files: Attachment[];
   mode: string;
   externalQuery?: string;

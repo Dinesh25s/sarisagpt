@@ -8,3 +8,12 @@ it("only accepts a project on a new regular conversation", () => {
       .success,
   ).toBe(false);
 });
+it("requires a conversation and disallows simultaneous retry and continuation", () => {
+  const input = { prompt: "Continue", resume: crypto.randomUUID() };
+  expect(requestSchema.safeParse(input).success).toBe(false);
+  const saved = { ...input, conversation: crypto.randomUUID() };
+  expect(requestSchema.safeParse(saved).success).toBe(true);
+  expect(
+    requestSchema.safeParse({ ...saved, retry: crypto.randomUUID() }).success,
+  ).toBe(false);
+});

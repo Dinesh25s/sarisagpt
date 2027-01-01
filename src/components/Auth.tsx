@@ -270,6 +270,11 @@ export default function Auth({
                       {show ? <EyeOff /> : <Eye />}
                     </button>
                   </div>
+                  {!login && (
+                    <small>
+                      Use 10–128 characters. Choose a unique password.
+                    </small>
+                  )}
                 </div>
               )}
               <button className="primary" disabled={pending}>

@@ -30,6 +30,7 @@ export const requestSchema = z
     prompt: z.string().trim().min(1).max(12000),
     conversation: z.uuid().optional(),
     retry: z.uuid().optional(),
+    resume: z.uuid().optional(),
     files: z.array(attachment).max(4).default([]),
     mode: z.enum(Object.keys(names) as Mode[]).default("auto"),
     zone: z.string().max(80).optional(),
@@ -43,6 +44,7 @@ export const requestSchema = z
       (!["web_search", "search_papers"].includes(x.mode) ||
         !!x.externalQuery) &&
       (!x.retry || !!x.conversation) &&
+      (!x.resume || (!!x.conversation && !x.retry)) &&
       (!x.project || !x.conversation || x.assist) &&
       (!x.assist ||
         (!x.retry &&
