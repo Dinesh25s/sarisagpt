@@ -1,0 +1,342 @@
+.area:has(.kg) {
+  display: block;
+  padding: 78px clamp(24px, 4vw, 65px);
+}
+.kg {
+  max-width: 1150px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.kg header,
+.kg-actions,
+.kg-tools,
+.kg-search,
+.kg-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.kg header,
+.kg-options {
+  justify-content: space-between;
+  gap: 14px;
+}
+.kg h1 {
+  font-size: clamp(26px, 3vw, 36px);
+  letter-spacing: -0.05em;
+  font-weight: 600;
+}
+.kg > header small,
+.kg-link,
+.kg svg {
+  color: var(--accent);
+}
+.kg svg {
+  width: 17px;
+  height: 17px;
+}
+.kg small,
+.kg-options,
+.kg [role="status"],
+.kg-list p,
+.kg-empty p,
+.kg article > p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.kg button,
+.kg select {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 36px;
+  font-size: 13px;
+  padding: 6px 10px;
+  gap: 6px;
+}
+.kg button:hover,
+.kg button[aria-pressed="true"] {
+  background: var(--soft);
+}
+.kg button.kg-primary {
+  background: var(--fg);
+  color: var(--bg);
+}
+.kg button.kg-primary svg {
+  color: inherit;
+}
+.kg button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.kg-search {
+  margin: 24px 0 12px;
+  border: 1px solid var(--line);
+  padding: 6px 6px 6px 14px;
+  border-radius: 14px;
+}
+.kg-search input {
+  flex: 1;
+  min-width: 70px;
+  font-size: 15px;
+}
+.kg-search select,
+.kg-tools button {
+  border-color: transparent;
+}
+.kg-tools select {
+  max-width: 35%;
+}
+.kg-tools button[aria-pressed] {
+  margin-left: auto;
+}
+.kg [role="alert"] {
+  border-left: 3px solid #ca3737;
+  padding: 6px 12px;
+  margin: 10px 0;
+}
+.kg-grid {
+  display: grid;
+  grid-template-columns: minmax(210px, 30%) minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  margin: 18px 0;
+}
+.kg-list {
+  padding: 16px 10px;
+  background: color-mix(in srgb, var(--soft) 66%, transparent);
+  max-height: 70dvh;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.kg-list > small,
+.kg-list > p {
+  display: block;
+  padding: 4px 10px 12px;
+}
+.kg-list button {
+  border-color: transparent;
+  display: flex;
+  align-items: flex-start;
+  justify-content: start;
+  text-align: left;
+  gap: 10px;
+  width: 100%;
+  padding: 13px 10px;
+  font-size: 14px;
+}
+.kg-list svg {
+  margin-top: 3px;
+}
+.kg-list button[aria-current="true"],
+.kg-list button:hover {
+  background: var(--bg);
+  border-color: var(--line);
+}
+.kg-list small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.kg article {
+  min-width: 0;
+  padding: clamp(14px, 2.2vw, 30px);
+  min-height: 430px;
+  max-height: 75dvh;
+  overflow: auto;
+}
+.kg-actions small {
+  margin-right: auto;
+}
+.kg article > h2,
+.kg-empty h2,
+.kg-editor input:first-child {
+  font-size: 23px;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+  margin: 22px 0 10px;
+}
+.kg button.kg-link {
+  border: none;
+  padding: 0;
+  margin-right: 8px;
+  min-height: 0;
+  font-size: inherit;
+  display: inline;
+  text-align: left;
+}
+.kg .rich {
+  margin: 20px 0;
+}
+.kg article footer {
+  border-top: 1px solid var(--line);
+  margin-top: 40px;
+  padding-top: 18px;
+  font-size: 14px;
+}
+.kg article footer strong {
+  display: block;
+  margin-bottom: 10px;
+}
+.kg-options label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.kg-editor {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.kg-editor input:first-child {
+  margin: 0;
+}
+.kg-editor textarea,
+.kg-editor input {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+}
+.kg-editor textarea {
+  min-height: 30dvh;
+  line-height: 1.7;
+}
+.kg-editor .kg-actions {
+  justify-content: end;
+}
+.kg-empty {
+  text-align: center;
+  padding: 65px 12px;
+}
+.kg-empty svg {
+  width: 38px;
+  height: 38px;
+  margin: auto;
+}
+.kg-empty button {
+  margin-top: 18px;
+}
+.kg-space {
+  height: 48dvh;
+  min-height: 310px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 50%, #182d50, #080f1f);
+  color: white;
+}
+.kg-space canvas {
+  position: absolute;
+  inset: 0;
+}
+.kg-space button {
+  position: absolute;
+  transform: translate(-50%, 10px);
+  max-width: 120px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  display: block;
+  border: 0;
+  background: #101d35cc;
+  min-height: 24px;
+  border-radius: 5px;
+  padding: 3px;
+  font-size: 11px;
+}
+.kg-space button:hover {
+  background: #3258a6;
+  z-index: 1;
+}
+@media (max-width: 950px) {
+  .kg-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kg-list {
+    max-height: 210px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .kg article {
+    min-height: 320px;
+  }
+  .area:has(.kg) {
+    padding: 36px 4vw;
+  }
+  .kg-tools button[aria-pressed] {
+    margin-left: 0;
+  }
+  .kg-search {
+    gap: 3px;
+    padding-left: 6px;
+  }
+  .kg-search input {
+    font-size: 16px;
+  }
+  .kg-search svg {
+    display: none;
+  }
+  .kg-search select {
+    padding: 4px;
+  }
+  .kg-tools select {
+    max-width: 46%;
+  }
+}
+.kg {
+  width: 100%;
+}
+.kg input[type="file"] {
+  display: none;
+}
+.kg input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.kg-options label {
+  margin: 0;
+}
+.kg-search input {
+  border: 0;
+  box-shadow: none;
+  margin: 0;
+  height: 36px;
+  padding: 0 5px;
+}
+.kg-search:focus-within {
+  border-color: var(--accent);
+}
+.kg-search input::placeholder {
+  text-overflow: ellipsis;
+}
+.kg-list button span {
+  min-width: 0;
+  white-space: normal;
+}
+.kg-editor input {
+  margin: 0;
+}
+@media (max-width: 580px) {
+  .kg-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .kg-search input {
+    width: 100%;
+    font-size: 14px;
+  }
+  .kg-tools {
+    gap: 3px;
+  }
+  .kg-tools button,
+  .kg-tools select {
+    padding: 5px;
+  }
+  .kg-tools button[aria-pressed] {
+    margin-left: auto;
+  }
+}

@@ -1,30 +1,3 @@
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { FlatCompat } from "@eslint/eslintrc";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const compat = new FlatCompat({ baseDirectory: __dirname });
-
-const eslintConfig = [
-  ...compat.extends("next/core-web-vitals", "next/typescript"),
-  {
-    ignores: [
-      ".next/**",
-      ".open-next/**",
-      ".amplify/**",
-      ".venv/**",
-      "sarisa/**",
-      "api/**",
-      "workers/**",
-      "benchmarks/**",
-      "infrastructure/**",
-      "public/workers/**",
-      "public/device/**",
-      "next-env.d.ts",
-    ],
-  },
-];
-
-export default eslintConfig;
+import core from "eslint-config-next/core-web-vitals";
+import ts from "eslint-config-next/typescript";
+export default [...core, ...ts];

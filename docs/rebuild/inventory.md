@@ -1,0 +1,275 @@
+# Phase 0 inventory
+
+Proposed actions only. Review includes porting useful logic and replacing legacy tests before removal.
+
+- Review `.env.example`
+- Review `.github/workflows/ci.yml`
+- Review `.gitignore`
+- Review `.nvmrc`
+- Review `AGENTS.md`
+- Review `ARCHITECTURE.md`
+- Review `CHANGELOG.md`
+- Review `CONTRIBUTING.md`
+- Review `COST_ANALYSIS.md`
+- Review `DEPLOY.md`
+- Review `DEPLOYMENT.md`
+- Review `DEVELOPMENT.md`
+- Review `EVALUATION.md`
+- Review `IMPLEMENTATION_STATUS.md`
+- Review `MODEL_REGISTRY.md`
+- Review `PREVIEW.md`
+- Review `PROJECT_PLAN.md`
+- Review `README.md`
+- Review `SECURITY.md`
+- Review `amplify.jsonc`
+- Review `amplify.yml`
+- Remove `api/__init__.py`
+- Remove `api/main.py`
+- Remove `benchmarks/__init__.py`
+- Remove `benchmarks/sarisabench/__init__.py`
+- Remove `benchmarks/sarisabench/runner.py`
+- Remove `docker-compose.yml`
+- Remove `docs/PRODUCTION_GAP_ANALYSIS.md`
+- Remove `docs/adr/001-hybrid-amplify-python-architecture.md`
+- Remove `docs/adr/002-open-weight-model-licensing-and-routing.md`
+- Remove `docs/architecture/system-overview.md`
+- Review `eslint.config.mjs`
+- Remove `infrastructure/db/__init__.py`
+- Remove `infrastructure/db/alembic.ini`
+- Remove `infrastructure/db/migrations/env.py`
+- Remove `infrastructure/db/migrations/versions/0001_initial_schema.py`
+- Remove `infrastructure/db/models.py`
+- Remove `infrastructure/db/schema.sql`
+- Remove `infrastructure/docker/Dockerfile.api`
+- Remove `infrastructure/docker/Dockerfile.web`
+- Review `next.config.ts`
+- Review `package-lock.json`
+- Review `package.json`
+- Review `postcss.config.mjs`
+- Remove `public/cloud.html`
+- Review `public/lab/0.svg`
+- Review `public/lab/1.svg`
+- Review `public/lab/2.svg`
+- Review `public/lab/Inter-LICENSE.txt`
+- Review `public/lab/inter-latin-400-normal.woff2`
+- Review `public/lab/inter-latin-500-normal.woff2`
+- Review `public/lab/inter-latin-600-normal.woff2`
+- Review `public/lab/logo.svg`
+- Review `public/lab/waves.svg`
+- Remove `public/landing-engine.txt`
+- Review `public/recognize.mjs`
+- Remove `public/sarisa-cloud.js`
+- Review `public/workers/pdf.worker.min.mjs`
+- Remove `pyproject.toml`
+- Remove `requirements.txt`
+- Remove `sarisa/__init__.py`
+- Remove `sarisa/agents/__init__.py`
+- Remove `sarisa/agents/orchestrator.py`
+- Remove `sarisa/coding/__init__.py`
+- Remove `sarisa/coding/agent.py`
+- Remove `sarisa/core/__init__.py`
+- Remove `sarisa/core/config.py`
+- Remove `sarisa/core/epistemic.py`
+- Remove `sarisa/knowledge/__init__.py`
+- Remove `sarisa/knowledge/rag.py`
+- Remove `sarisa/mathematics/__init__.py`
+- Remove `sarisa/mathematics/engine.py`
+- Remove `sarisa/memory/__init__.py`
+- Remove `sarisa/memory/db_store.py`
+- Remove `sarisa/memory/store.py`
+- Remove `sarisa/model_gateway/__init__.py`
+- Remove `sarisa/model_gateway/gateway.py`
+- Remove `sarisa/model_gateway/registry.py`
+- Remove `sarisa/observability/__init__.py`
+- Remove `sarisa/observability/ledger.py`
+- Remove `sarisa/physics/__init__.py`
+- Remove `sarisa/physics/engine.py`
+- Remove `sarisa/reasoning/__init__.py`
+- Remove `sarisa/reasoning/workflow.py`
+- Remove `sarisa/research/__init__.py`
+- Remove `sarisa/research/engine.py`
+- Remove `sarisa/robotics/__init__.py`
+- Remove `sarisa/robotics/engine.py`
+- Remove `sarisa/routing/__init__.py`
+- Remove `sarisa/routing/router.py`
+- Remove `sarisa/security/__init__.py`
+- Remove `sarisa/security/guards.py`
+- Remove `sarisa/simulation/__init__.py`
+- Remove `sarisa/simulation/ekf_precision_landing.py`
+- Remove `sarisa/verification/__init__.py`
+- Remove `sarisa/verification/dataset_exporter.py`
+- Remove `scripts/backup_restore_db.py`
+- Review `scripts/copy-pdf-worker.mjs`
+- Remove `scripts/device-speech.py`
+- Remove `scripts/device.sha256`
+- Remove `scripts/indic-inputs.sha256`
+- Remove `scripts/indic-runtime.txt`
+- Remove `scripts/indic-voice.py`
+- Remove `scripts/prepare-indic.py`
+- Remove `scripts/prepare-local-voice.sh`
+- Review `scripts/prepare-ocr.sh`
+- Review `scripts/prepare-web.sh`
+- Review `scripts/project-sync.cjs`
+- Review `scripts/replay.mjs`
+- Review `scripts/split-amplify-routes.mjs`
+- Remove `src/app/api/bench/route.ts`
+- Review `src/app/api/chat/route.ts`
+- Remove `src/app/api/code/route.ts`
+- Remove `src/app/api/device-asr/route.ts`
+- Remove `src/app/api/device-speech/route.ts`
+- Remove `src/app/api/gateway/route.ts`
+- Review `src/app/api/health/route.ts`
+- Remove `src/app/api/math/route.ts`
+- Remove `src/app/api/models/route.ts`
+- Review `src/app/api/ocr/route.ts`
+- Remove `src/app/api/physics/route.ts`
+- Review `src/app/api/projects/route.ts`
+- Review `src/app/api/rag/route.ts`
+- Review `src/app/api/research/route.ts`
+- Remove `src/app/api/robotics/route.ts`
+- Remove `src/app/api/translate/route.ts`
+- Review `src/app/api/usage/route.ts`
+- Review `src/app/globals.css`
+- Review `src/app/icon.svg`
+- Review `src/app/lab.css`
+- Review `src/app/layout.tsx`
+- Review `src/app/page.tsx`
+- Review `src/app/study.css`
+- Review `src/components/Archive.tsx`
+- Remove `src/components/ArmLab.tsx`
+- Review `src/components/Desk.tsx`
+- Review `src/components/JarvisOrb.tsx`
+- Review `src/components/KatexBlock.tsx`
+- Review `src/components/LocalDictation.tsx`
+- Review `src/components/LocalMic.tsx`
+- Review `src/components/MarkdownMessage.tsx`
+- Review `src/components/Projects.tsx`
+- Review `src/components/Region.tsx`
+- Review `src/components/SarisaGptWorkspace.tsx`
+- Review `src/components/ScientificChart.tsx`
+- Review `src/components/Study.tsx`
+- Remove `src/components/TelemetryBay3D.tsx`
+- Remove `src/components/Translate.tsx`
+- Remove `src/components/arm/model.js`
+- Remove `src/components/arm/scene.js`
+- Review `src/components/panels/PlatformAdminPanels.tsx`
+- Review `src/components/panels/ResearchAndCodePanels.tsx`
+- Review `src/components/panels/StemAndRoboticsPanels.tsx`
+- Review `src/components/panels/types.ts`
+- Remove `src/data/dinesh-portfolio.ts`
+- Review `src/data/landing.json`
+- Review `src/data/locales.json`
+- Remove `src/data/robotics-catalog.json`
+- Review `src/lib/archive.ts`
+- Remove `src/lib/code-agent.ts`
+- Remove `src/lib/ekf-precision-landing.ts`
+- Review `src/lib/example-calculations.ts`
+- Review `src/lib/hybrid-rag.ts`
+- Review `src/lib/indexeddb-rag.ts`
+- Review `src/lib/knowledge-base.ts`
+- Remove `src/lib/math-physics-engine.ts`
+- Review `src/lib/models-config.ts`
+- Review `src/lib/ocr-client.ts`
+- Review `src/lib/pilot.ts`
+- Review `src/lib/research-engine.ts`
+- Review `src/lib/response-synthesizer.ts`
+- Review `src/lib/review.ts`
+- Remove `src/lib/robotics-math.ts`
+- Review `src/lib/sarisa-core.ts`
+- Remove `src/lib/sarisabench.ts`
+- Review `src/lib/security-guards.ts`
+- Review `src/lib/snapshot.ts`
+- Review `src/lib/tools.ts`
+- Review `src/lib/transcript.ts`
+- Remove `src/lib/translation.ts`
+- Review `src/lib/usage-ledger.ts`
+- Remove `src/lib/voice-studio.ts`
+- Remove `src/lib/webgpu-engine.ts`
+- Remove `tests/arm.test.ts`
+- Review `tests/browser-runtime.test.ts`
+- Review `tests/paired.csv`
+- Review `tests/preview.test.ts`
+- Remove `tests/python/test_phase1_gateway.py`
+- Remove `tests/python/test_phase2_research_rag.py`
+- Remove `tests/python/test_phase3_coding.py`
+- Remove `tests/python/test_phase4_math_physics.py`
+- Remove `tests/python/test_phase5_robotics_ekf.py`
+- Remove `tests/python/test_phase6_sarisabench_api.py`
+- Remove `tests/python/test_phase6_security_obs.py`
+- Remove `tests/python/test_phase7_hardening_regressions.py`
+- Review `tests/research.test.ts`
+- Review `tests/sarisagpt-bridges.test.ts`
+- Review `tests/sarisagpt-lab.test.ts`
+- Review `tests/sarisagpt.test.ts`
+- Review `tests/sync.test.ts`
+- Review `tsconfig.json`
+- Review `vitest.config.mts`
+- Remove `workers/__init__.py`
+- Remove `workers/tasks.py`
+
+## Direct packages
+
+- Remove @aws-sdk/client-dynamodb ^3.1200.0
+- Remove @aws-sdk/lib-dynamodb ^3.1200.0
+- Remove @huggingface/transformers ^4.4.0
+- Remove @mlc-ai/web-llm ^0.2.89
+- Remove aws-jwt-verify ^5.2.1
+- Review katex ^0.19.6
+- Remove kokoro-js ^1.2.1
+- Review lucide-react ^1.96.0
+- Review marked ^18.4.4
+- Upgrade together next 15.5.31
+- Review pdfjs-dist ^5.4.149
+- Review react 19.3.1
+- Review react-dom 19.3.1
+- Review tesseract.js ^7.0.0
+- Review three ^0.188.0
+- Review zod ^4.6.7
+- Review @aws-amplifygen3/adapter-nextjs ^1.1.1
+- Review @eslint/eslintrc ^3.3.7
+- Review @tailwindcss/postcss ^4.3.5
+- Review @types/katex ^0.16.8
+- Review @types/node ^22
+- Review @types/react ^19.1.0
+- Review @types/react-dom ^19.1.0
+- Review @types/three ^0.188.0
+- Review eslint ^9
+- Upgrade together eslint-config-next 15.5.31
+- Review tailwindcss ^4.3.5
+- Review typescript ^5.9.0
+- Review vitest ^4.0.18
+
+## Example and static TypeScript environment references
+
+- `ALLOW_PHYSICAL_HARDWARE_CONTROL`
+- `DATABASE_URL`
+- `GROQ_API_KEY`
+- `HF_TOKEN`
+- `NEXT_PUBLIC_SARISA_ARCHIVES`
+- `NEXT_PUBLIC_SARISA_HUB_URL`
+- `NEXT_PUBLIC_SARISA_INDIC`
+- `NEXT_PUBLIC_SITE_URL`
+- `OPENAI_COMPAT_API_KEY`
+- `OPENAI_COMPAT_BASE_URL`
+- `OPENAI_COMPAT_MODEL`
+- `OPENAI_COMPAT_VISION_MODEL`
+- `OPENROUTER_API_KEY`
+- `REDIS_URL`
+- `REQUIRE_HUMAN_ACTUATION_APPROVAL`
+- `RESEARCH_CONTACT_EMAIL`
+- `SARISA_API_URL`
+- `SARISA_CODE_SANDBOX_TIMEOUT_SEC`
+- `SARISA_CORS_ORIGINS`
+- `SARISA_DAILY_BUDGET_INR`
+- `SARISA_ENABLE_PROMPT_CACHE`
+- `SARISA_INTERNAL_API_KEY`
+- `SARISA_LOCAL_INDIC_TRANSLATOR`
+- `SARISA_LOOPBACK_SPEECH`
+- `SARISA_LOW_COST_MODE`
+- `SARISA_MAX_COST_PER_REQUEST_USD`
+- `SARISA_MONTHLY_BUDGET_INR`
+- `SARISA_RATE_LIMIT_RPM`
+- `SARISA_UPLOAD_MAX_MB`
+- `SARISA_USD_INR_RATE`
+- `SARISA_VOICE_DIR`
+- `SARISA_ZERO_PREVIEW`

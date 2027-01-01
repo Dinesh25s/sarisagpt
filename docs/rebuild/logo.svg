@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1460 410" role="img" aria-labelledby="name">
+<title id="name">Sarisa GPT</title>
+<style>
+svg {color:#111214;--muted:#606879}
+@media(prefers-color-scheme:dark){svg{color:#f6f7fa;--muted:#abb5c6}}
+@media(prefers-reduced-motion:no-preference){
+.top{animation:join .72s cubic-bezier(.2,.8,.2,1) both}
+.bottom{animation:join .72s .07s cubic-bezier(.2,.8,.2,1) both}
+text{animation:show .55s .32s ease-out both}
+@keyframes join{from{opacity:0;transform:translate(20px,-25px)}}
+@keyframes show{from{opacity:0;transform:translateX(-14px)}}
+}
+</style>
+<g fill="currentColor" transform="translate(29 32)">
+<path id="half" class="top" d="M214 0Q228 47 184 65L83 100C31 119 49 202 110 187Q155 176 171 219L126 234A94 94 0 0 1 63 56Z"/>
+<g transform="translate(258 346) rotate(180)"><path class="bottom" d="M214 0Q228 47 184 65L83 100C31 119 49 202 110 187Q155 176 171 219L126 234A94 94 0 0 1 63 56Z"/></g>
+<text x="342" y="252" font-family="Arial, Liberation Sans, sans-serif" font-size="220" font-weight="700" letter-spacing="-7" textLength="1058" lengthAdjust="spacingAndGlyphs">Sarisa<tspan fill="var(--muted)" font-weight="400"> GPT</tspan></text>
+</g></svg>

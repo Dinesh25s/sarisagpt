@@ -1,8 +1,61 @@
 {
   "name": "sarisagpt",
+  "backend": {
+    "auth": {
+      "appName": "SarisaGPT",
+      "emailAndPassword": {
+        "enabled": true,
+        "requireEmailVerification": true,
+        "minPasswordLength": 10,
+        "maxPasswordLength": 128
+      },
+      "trustedOrigins": [
+        "http://localhost:43128"
+      ],
+      "account": {
+        "accountLinking": {
+          "enabled": true
+        }
+      }
+    }
+  },
   "env": {
-    "production": {},
-    "preview": {}
+    "preview": {
+      "backend": {
+        "auth": {
+          "appName": "SarisaGPT",
+          "emailAndPassword": {
+            "enabled": true,
+            "requireEmailVerification": true,
+            "minPasswordLength": 10,
+            "maxPasswordLength": 128
+          },
+          "account": {
+            "accountLinking": {
+              "enabled": true
+            }
+          }
+        }
+      }
+    },
+    "production": {
+      "backend": {
+        "auth": {
+          "appName": "SarisaGPT",
+          "emailAndPassword": {
+            "enabled": true,
+            "requireEmailVerification": true,
+            "minPasswordLength": 10,
+            "maxPasswordLength": 128
+          },
+          "account": {
+            "accountLinking": {
+              "enabled": true
+            }
+          }
+        }
+      }
+    }
   },
   "deploy": {
     "install": "npm ci",

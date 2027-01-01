@@ -1,0 +1,293 @@
+.area:has(.st) {
+  display: block;
+  padding: 70px clamp(22px, 5vw, 74px);
+}
+.st {
+  max-width: 900px;
+  width: 100%;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.st header,
+.st-line,
+.st-tabs,
+.st header a,
+.st .as-actions,
+.st summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.st header,
+.st-line {
+  justify-content: space-between;
+}
+.st h1 {
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+.st h2 {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.st p,
+.st [role="status"] {
+  color: var(--muted);
+  font-size: 13px;
+}
+.st svg {
+  width: 17px;
+  height: 17px;
+}
+.st button,
+.st header a {
+  font-size: 13px;
+  border: 1px solid var(--line);
+  padding: 9px 13px;
+  border-radius: 11px;
+  gap: 7px;
+  min-height: 38px;
+}
+.st button:hover,
+.st header a:hover {
+  background: var(--soft);
+  text-decoration: none;
+}
+.st button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.st-usage {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px 24px;
+  margin: 24px 0;
+  background: color-mix(in srgb, var(--soft) 70%, var(--bg));
+}
+.st-usage button {
+  border: 0;
+  padding: 5px 10px;
+  color: var(--muted);
+}
+.st-meters,
+.st-fields {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 12px 0 18px;
+}
+.st-meter {
+  display: grid;
+  gap: 4px;
+}
+.st-meter span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.st-meter strong {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.st progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--line);
+  margin-top: 8px;
+}
+.st progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.st progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 10px;
+}
+.st progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.st-tabs {
+  gap: 4px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 24px;
+}
+.st-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  color: var(--muted);
+  padding: 12px;
+}
+.st-tabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--soft);
+}
+.st-body {
+  max-width: 720px;
+}
+.st fieldset {
+  min-width: 0;
+}
+.st-body p {
+  margin: 6px 0 18px;
+}
+.st-body label {
+  font-size: 14px;
+  margin: 16px 0;
+}
+.st label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 400;
+}
+.st input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex-shrink: 0;
+}
+.st input[type="range"] {
+  height: 24px;
+  accent-color: var(--accent);
+  padding: 0;
+}
+.st :is(select, textarea, input:not([type="checkbox"], [type="range"])) {
+  display: block;
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin-top: 6px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 400;
+}
+.st select {
+  height: 48px;
+}
+.st textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+.st hr {
+  border-color: var(--line);
+  margin: 26px 0;
+}
+.st-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.st-fields label {
+  margin: 0;
+}
+.st .as-actions {
+  justify-content: end;
+}
+.st button.as-entry {
+  display: grid;
+  text-align: left;
+  justify-content: start;
+  width: 100%;
+  margin-top: 12px;
+  white-space: pre-line;
+}
+.st .as-entry span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.st button:is(.st-primary, .as-main) {
+  background: var(--fg);
+  color: var(--bg);
+}
+.st-save:has(button:enabled) {
+  position: sticky;
+  bottom: 0;
+}
+.st fieldset label {
+  scroll-margin-bottom: 95px;
+}
+.st-save {
+  background: var(--bg);
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+}
+.st summary {
+  font-weight: 500;
+  margin-bottom: 14px;
+}
+.st button.st-delete {
+  background: #b42318;
+  color: white;
+}
+.st [role="alert"] {
+  border-left: 3px solid #c34238;
+  padding: 6px 12px;
+  margin: 12px 0;
+  color: var(--fg);
+}
+@media (max-width: 850px) {
+  .area:has(.st) {
+    padding: 24px 5vw;
+  }
+  .st h1 {
+    font-size: 27px;
+  }
+  .st-usage {
+    padding: 14px 16px;
+    margin: 18px 0;
+  }
+}
+@media (max-width: 640px) {
+  .st-meters,
+  .st-fields {
+    grid-template-columns: 100%;
+    gap: 14px;
+  }
+  .st-meter {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .st-meter strong {
+    font-size: 14px;
+  }
+  .st progress {
+    grid-column: 1/-1;
+    margin-top: 2px;
+  }
+  .st-tabs {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 6px;
+    border: 0;
+  }
+  .st-tabs button {
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    padding: 8px 5px;
+    justify-content: start;
+    font-size: 12px;
+  }
+  .st-tabs button[aria-pressed="true"] {
+    border: 1px solid var(--accent);
+  }
+  .st :is(select, textarea, input:not([type="checkbox"], [type="range"])) {
+    font-size: 16px;
+  }
+  .st-tabs button svg {
+    width: 15px;
+  }
+  .st header a svg:last-child {
+    display: none;
+  }
+}

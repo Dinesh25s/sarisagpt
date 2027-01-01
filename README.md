@@ -1,80 +1,33 @@
-# SARISAGPT
+# Sarisa GPT · Phase 7
 
-**AI-Native Robotics, Scientific Research & Autonomous Engineering Laboratory**  
-Built for **Sarisa Robotics** by Sarisa Sai Dinesh.
+Next.js 16 and Amplify Gen 3. This branch replaces the legacy application. The archived source is available at commit 8b969e3 and local tag v2-archive. Review [the baseline](docs/rebuild/phase-0.md) and [retired files](docs/rebuild/cleanup.md).
 
-SarisaGPT integrates a **Multi-Model Open-Weight Gateway (Sarisa Core)**, **Deep Scientific Research Engine**, **Hybrid OCR/Document RAG**, **Autonomous Coding Workspace (Sarisa Code)**, **Symbolic & Numerical Mathematics/Physics Engines**, **Robotics & EKF Simulation Lab (Sarisa Lab)**, **Customizable Jarvis Voice Studio**, **3D Telemetry Bay**, and **SarisaBench Evaluation Platform**.
+## Run locally
 
----
+Use Node 22.13 or newer on the 22 line. Run `npm ci`, then `npm run dev`. Open [login](http://localhost:43128/login). Without an Amplify backend you can preview the forms and animation. No demonstration user or bypass is built in. The workspace routes require a verified session. Admin and [multi-turn chat](docs/rebuild/phase-3.md) are available after configuration. Chat can create and search private notes and project text files. [Projects and private S3 setup](docs/rebuild/phase-4.md) cover folders, file editing and project conversations. [Knowledge Base setup](docs/rebuild/phase-5.md) covers document imports, automatic chat notes, local embeddings, search, graph and export. [Assist](docs/rebuild/phase-6.md) adds push-to-talk, hands-free speech, source labels and memory management. [Settings and release checks](docs/rebuild/phase-7.md) cover profile preferences, usage, private export, account deletion and rollback.
 
-## Core Capabilities
+For actual sign-in, use an isolated Gen 3 development backend. With Docker and an AWS CLI that includes amplifygen3, run `aws amplifygen3 local run` from the project folder. Use the local endpoint and publishable key it reports in .env.local, following .env.example. Use the same hostname for both local services. Restart Next after changing these values. Check verification and reset links in the local mail viewer. Migrations run on backend startup. Never apply these instructions to an existing production database without first reviewing the migration history.
 
-1. **Multi-Model Gateway & Sarisa Core Intelligent Routing (11 Modes)**
-   - Routes across verified open-weight models (`Qwen4-35B-A3B` Apache 2.0, `DeepSeek-V4.1-Flash-1214` MIT, `Gemma-4-26B-A4B-it` Apache 2.0), optional custom-licensed `Kimi-K3.1-Pro`, and client-private **WebGPU** models.
-   - 11 explicit modes: `Auto`, `Fast`, `Think`, `Deep Think`, `Deep Research`, `Code Agent`, `Mathematics`, `Physics`, `Robotics Lab`, `Expert`, `Local/Private`.
-   - Automatic fallback, retry, rate limiting, prompt caching, token/cost tracking in USD & INR (`₹`), and daily/monthly budget guardrails.
+## Configuration
 
-2. **Sarisa Research Engine & Knowledge Base (OCR + Hybrid RAG)**
-   - Live scholarly lookup across **arXiv**, **OpenAlex**, **Crossref**, and **Semantic Scholar** (zero fabricated citations).
-   - Multi-format document & OCR ingestion (PDF, Markdown, TXT, code, URDF/YAML, datasheets, logs) with SHA-256 deduplication, page-level citations, epistemic tagging, and `<untrusted_context>` prompt-injection isolation.
+- AMPLIFY_BACKEND_URL and AMPLIFY_BACKEND_PUBLISHABLE_KEY come from the backend. Next inlines these two public values at build time. Use the matching branch during build and runtime.
+- ADMIN_EMAILS is a comma-separated server runtime variable. The server matches a verified email exactly after trimming and lowercasing. No role is stored on the editable profile.
+- Read [Phase 2 setup, spending controls and provider privacy](docs/rebuild/phase-2.md) before adding keys. Keep production inference disabled until preview tests and billing controls are verified.
+- Account removal calls the server admin SDK for the current verified identity only. It needs the environment's IAM permission to connect to the backend. Test on a disposable development account. A foreign key cascades deletion to its profile.
+- Browser sign-in uses the Amplify SDK cookie session store so Next can verify the user. The cross-host token cookie is script-readable. Keep untrusted scripts out of the app.
 
-3. **Sarisa Mathematics, Physics & Robotics Laboratory**
-   - Symbolic calculus/algebra (`SymPy` backend + deterministic TypeScript solvers), dimensional unit checking, ODE/RK4 integrators, kinematics/FK/IK, PID/MPC analysis, and LaTeX KaTeX rendering.
-   - **Flagship End-to-End Drone Precision Landing EKF Workflow**: derives predict/update equations, generates ROS 2 Python/C++ nodes + Docker/launch artifacts, executes behavioral EKF vs Complementary Filter simulations with AprilTag dropout & wind gusts, and documents real ArduPilot/PX4 SITL boundary conditions.
-   - **Safety First**: Physical actuation commands remain disabled by default (`REQUIRE_HUMAN_ACTUATION_APPROVAL=true`).
+## Google and GitHub
 
-4. **Sarisa Code, Jarvis Voice & Telemetry**
-   - Scoped autonomous coding workspace with file inspection, diff previews, build/test runner, and patch downloads.
-   - Customizable Jarvis Voice Studio (`Kokoro-82M` neural TTS + Web Speech + DSP profiles) and interactive 3D Telemetry Bay (`Three.js`).
+Repeat the following separately for preview and production. Use distinct registrations so client IDs and secrets cannot cross environments. Confirm the serving backend, region, legacy Cognito user count and migration plan before enabling real signups.
 
----
+1. Find the exact **backend** endpoint of the target environment. Use its origin without a trailing slash in place of BACKEND below. The web app hostname normally differs.
+2. In Google Cloud Console, create or select the environment's project. Open Google Auth Platform. Configure Branding, support email, authorized domains, Audience and the basic openid, email and profile scopes. Add test users while testing. Under Clients create a Web application client. Add BACKEND/auth/callback/google as an authorized redirect URI. Save the client ID and secret separately. For production publish the external audience to production and complete any required verification.
+3. In GitHub Settings → Developer settings → OAuth Apps, register a new OAuth app. Set the homepage to that environment's frontend URL and its authorization callback to BACKEND/auth/callback/github. Generate the secret. Keep secrets out of Git and shell history.
+4. Set the public GOOGLE_CLIENT_ID and GITHUB_CLIENT_ID in your shell. Run `node scripts/configure-oauth.mjs preview` or replace preview with production or local. Review amplify.jsonc. The script writes client IDs and secret references only. Store GOOGLE_CLIENT_SECRET and GITHUB_CLIENT_SECRET as secret BACKEND variables in the matching Amplify environment. For local development use .secrets/client_secrets.env.
+5. Confirm the applied auth configuration after an approved preview deployment. Test both providers, password registration, resend, password reset and logout. Confirm matching verified emails resolve to one user. Never exempt a provider from verification. See [Amplify account linking](https://docs.aws.amazon.com/amplify/latest/userguide/backend-auth-social.html).
 
-## Quick Start
+## Checks and release
 
-### 1. Frontend & AWS Amplify Serverless Mode (Node.js 22+)
-```bash
-npm install
-cp .env.example .env.local
-npm run dev
-```
-Open `http://127.0.0.1:43128`. Works standalone on AWS Amplify Hosting / Gen 3 or local dev using TypeScript deterministic engines, live scholarly search APIs, Hybrid RAG, and optional WebGPU / API keys.
+Run `npm run typecheck`, `npm run lint`, `npm test`, `npm audit` and `npm run build`. The migration tests use PGlite with a test-only auth schema, role and current-user function. Repeat under real authenticated Data API sessions in preview. The better-auth patch override addresses the dependency audit. Recheck compatibility when updating the Amplify SDK.
 
-### 2. Modular Python Research Backend (Python 3.12+)
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn api.main:app --host 127.0.0.1 --port 8000 --reload
-```
-Set `SARISA_API_URL=http://127.0.0.1:8000` in `.env.local` so Next.js automatically bridges symbolic `SymPy` math, `SciPy` simulations, PostgreSQL/pgvector persistence, and `SarisaBench` runs to FastAPI.
-
-### 3. Verification, Backups & Health Endpoints
-```bash
-npm run typecheck
-npm run lint
-npm test
-.venv/bin/pytest tests/python
-.venv/bin/ruff check sarisa api workers benchmarks scripts tests/python
-.venv/bin/mypy sarisa api workers benchmarks scripts
-.venv/bin/python -m benchmarks.sarisabench.runner --output artifacts/sarisabench_latest.json
-.venv/bin/python scripts/backup_restore_db.py backup --output-dir artifacts/backups
-```
-Runtime probes:
-- FastAPI Liveness & Readiness: `GET /health` & `GET /ready` & `GET /metrics`
-- Next.js SSR Health: `GET /api/health`
-
----
-
-## Documentation Index
-- [Project Plan](PROJECT_PLAN.md)
-- [Architecture](ARCHITECTURE.md) & [ADRs](docs/adr/001-hybrid-amplify-python-architecture.md)
-- [Agent & Reasoning Design](AGENTS.md)
-- [Development Guide](DEVELOPMENT.md)
-- [Security & Safety Controls](SECURITY.md)
-- [Deployment & Cloud Architecture](DEPLOYMENT.md)
-- [Model Registry & Licensing](MODEL_REGISTRY.md)
-- [Cost Analysis (₹2,000–₹5,000/mo Target)](COST_ANALYSIS.md)
-- [Evaluation & SarisaBench](EVALUATION.md)
-- [Implementation Status](IMPLEMENTATION_STATUS.md)
-- [Changelog](CHANGELOG.md)
-- [Contributing](CONTRIBUTING.md)
+Verify the sign-in callbacks, RLS, server role, email delivery and account deletion in preview before release. See the [live release checks](docs/rebuild/release.md) for the preview status and remaining production steps. Keep the previous deployment available. Roll back by restoring the prior known-good deployment after approval, keeping model keys unset. A frontend rollback does not revert applied migrations. Preserve user data and correct migrations with forward changes.

@@ -1,0 +1,426 @@
+.area:has(.as) {
+  display: block;
+  padding: 72px clamp(20px, 4vw, 64px) 36px;
+}
+.as {
+  width: 100%;
+  max-width: 1220px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.as header,
+.as-actions,
+.as-controls,
+.as-options,
+.as-top,
+.as-top span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.as header,
+.as-top {
+  justify-content: space-between;
+}
+.as > header {
+  margin-bottom: 22px;
+}
+.as h1 {
+  font-size: 32px;
+  letter-spacing: -0.05em;
+  font-weight: 600;
+}
+.as h2 {
+  font-size: 18px;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+}
+.as button,
+.as select {
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 8px 12px;
+  min-height: 38px;
+  gap: 7px;
+}
+.as button:hover {
+  background: var(--soft);
+}
+.as button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.as svg {
+  width: 17px;
+  height: 17px;
+}
+.as-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+}
+.as-stage,
+.as-conversation {
+  height: clamp(560px, calc(100dvh - 190px), 820px);
+  min-width: 0;
+  border-radius: 24px;
+  display: flex;
+  flex-direction: column;
+}
+.as-stage {
+  --glow: #719aff;
+  position: relative;
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    color-mix(in srgb, var(--glow) 20%, #081225),
+    #070d1a 66%
+  );
+  padding: 24px;
+  color: #f5f8ff;
+  text-align: center;
+  overflow: hidden;
+}
+.as-stage[data-stage="Listening"] {
+  --glow: #23f6d3;
+}
+.as-stage[data-stage="Thinking"] {
+  --glow: #b698ff;
+}
+.as-stage[data-stage="Speaking"] {
+  --glow: #50d7ff;
+}
+.as-top {
+  font-size: 13px;
+  color: #cfdbf2;
+}
+.as-dot {
+  display: inline-block;
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  background: var(--glow);
+  box-shadow: 0 0 12px var(--glow);
+}
+.as-stage button {
+  border-color: #ffffff36;
+  color: #f8faff;
+  background: #ffffff09;
+  border-radius: 30px;
+  min-height: 44px;
+  padding: 10px 17px;
+}
+.as-top button {
+  min-height: 36px;
+  width: 36px;
+  padding: 0;
+}
+.as-stage button:hover {
+  background: #ffffff20;
+}
+.as-stage .as-talk {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  background: #edf4ff;
+  color: #081225;
+}
+.as-stage .as-talk:hover,
+.as-stage .as-talk:active {
+  background: var(--glow);
+}
+.as-core {
+  position: relative;
+  flex: 1;
+  min-height: 100px;
+  max-height: 420px;
+  width: 100%;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+.as-core canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.as-core svg {
+  position: relative;
+  width: 12%;
+  height: 18%;
+  filter: drop-shadow(0 0 12px var(--glow));
+}
+.as-core:before {
+  content: "";
+  position: absolute;
+  width: 42%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--glow) 30%, transparent),
+    transparent 70%
+  );
+  filter: blur(10px);
+}
+.as-state {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.as-stage p,
+.as-stage small {
+  color: #afbfdb;
+  font-size: 13px;
+}
+.as-stage small {
+  font-size: 12px;
+  max-width: 330px;
+  margin: 18px auto 0;
+}
+.as-controls {
+  margin: 24px auto 0;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.as-conversation {
+  padding: 22px;
+  border: 1px solid var(--line);
+}
+.as-conversation > header a {
+  font-size: 13px;
+}
+.as-log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 18px 0;
+  scrollbar-width: thin;
+}
+.as-empty {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  max-width: 320px;
+  margin: auto;
+}
+.as-empty svg {
+  padding: 13px;
+  width: 46px;
+  height: 46px;
+  color: var(--accent);
+  border-radius: 16px;
+  background: var(--soft);
+}
+.as-empty h3 {
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+.as-empty p,
+.as-conversation small,
+.as dialog p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.as-question {
+  margin: 8px 0 16px auto;
+  background: var(--soft);
+  width: fit-content;
+  max-width: 88%;
+  padding: 10px 16px;
+  border-radius: 17px 17px 4px 17px;
+  white-space: pre-wrap;
+}
+.as article {
+  margin: 0 6px 18px 0;
+  font-size: 14px;
+}
+.as article .as-replay {
+  border: none;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px;
+}
+.as [role="alert"] {
+  font-size: 13px;
+  border-left: 3px solid var(--accent);
+  padding-left: 10px;
+  margin-bottom: 10px;
+}
+.as-conversation > form {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 12px;
+  box-shadow: 0 4px 15px #10182b08;
+}
+.as-conversation > form:focus-within {
+  border-color: var(--accent);
+}
+.as textarea {
+  width: 100%;
+  resize: none;
+  font-size: 16px;
+  padding: 3px;
+}
+.as textarea:focus {
+  outline: none;
+}
+.as-options select {
+  min-width: 0;
+  max-width: 40%;
+  border: 0;
+  padding: 0 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.as-options {
+  color: var(--muted);
+  gap: 4px;
+}
+.as button.as-main {
+  background: var(--fg);
+  color: var(--bg);
+  margin-left: auto;
+}
+.as-options .as-main {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+.as-conversation > small {
+  text-align: center;
+  font-size: 11px;
+  margin: 12px auto 0;
+}
+.as dialog {
+  background: var(--bg);
+  color: var(--fg);
+  margin: auto;
+  border: 1px solid var(--line);
+  padding: 24px;
+  border-radius: 20px;
+  width: min(92vw, 450px);
+  max-height: 85dvh;
+}
+.as dialog::backdrop {
+  background: #050b1b80;
+}
+.as dialog p {
+  margin: 16px 0;
+}
+.as dialog select,
+.as dialog textarea {
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px;
+}
+.as dialog textarea {
+  min-height: 135px;
+}
+.as dialog input[type="checkbox"] {
+  display: inline-block;
+  vertical-align: middle;
+  width: 16px;
+  height: 16px;
+  margin: 0 6px 0 0;
+  accent-color: var(--accent);
+}
+.as dialog input[type="range"] {
+  height: 20px;
+  accent-color: var(--accent);
+}
+.as dialog .as-actions {
+  margin-top: 15px;
+}
+.as-entry {
+  width: 100%;
+  display: grid;
+  text-align: left;
+  justify-content: start;
+  margin-top: 12px;
+}
+.as-entry span {
+  color: var(--muted);
+  font-weight: 400;
+  white-space: pre-line;
+}
+@media (max-width: 1110px) {
+  .as-grid {
+    gap: 12px;
+  }
+  .as-conversation,
+  .as-stage {
+    padding: 15px;
+  }
+  .as-stage button {
+    padding: 8px 12px;
+  }
+  .as-controls {
+    gap: 6px;
+  }
+}
+@media (max-width: 980px) {
+  .area:has(.as) {
+    padding: 30px 4vw;
+  }
+  .as-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .as-stage {
+    height: 390px;
+  }
+  .as-core {
+    max-width: 360px;
+  }
+  .as-controls {
+    margin-top: 12px;
+  }
+  .as-stage small {
+    margin-top: 10px;
+  }
+  .as-conversation {
+    height: 500px;
+  }
+  .as h1 {
+    font-size: 26px;
+  }
+  .as > header {
+    margin-bottom: 16px;
+  }
+  .as-actions button {
+    padding: 7px 9px;
+  }
+  .as-actions {
+    gap: 5px;
+  }
+  .as-state {
+    font-size: 22px;
+  }
+}
+@media (max-width: 370px) {
+  .as-actions button {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .as-stage button {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .as-options > svg {
+    display: none;
+  }
+  .as-options select {
+    max-width: 38%;
+    font-size: 12px;
+  }
+}

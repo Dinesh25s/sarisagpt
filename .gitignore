@@ -29,3 +29,11 @@ artifacts/
 
 /public/device/
 /.open-next/
+
+.secrets/
+amplify.local.json
+.env.*
+!.env.example
+/public/pdf.worker.min.mjs
+/.models/
+/public/ocr/

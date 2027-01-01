@@ -1,0 +1,234 @@
+.area:has(.admin) {
+  display: block;
+  padding: clamp(56px, 7vw, 90px) clamp(22px, 5vw, 90px);
+}
+.admin {
+  max-width: 980px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.admin fieldset,
+.metrics > * {
+  min-width: 0;
+}
+.admin h2 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+.admin .heading,
+.admin .actions,
+.admin summary,
+.admin .toggle,
+.metrics span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.admin .heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.admin .actions {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.admin button {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 14px;
+  font-size: 13px;
+  min-height: 40px;
+}
+.admin button:hover {
+  background: var(--soft);
+}
+.admin button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.admin .blue,
+.admin .blue:hover {
+  background: #2459db;
+  color: #fff;
+  border-color: #2459db;
+}
+.admin .tabs {
+  display: flex;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+  margin: 20px 0 26px;
+}
+.tabs button {
+  white-space: nowrap;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 0;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.tabs button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.admin [role="status"] {
+  color: var(--accent);
+  font-size: 14px;
+  min-height: 32px;
+  padding: 8px 0;
+}
+.metrics,
+.admin .cols,
+.admin .stack {
+  display: grid;
+  gap: 16px;
+}
+.metrics {
+  grid-template-columns: 1.5fr 1fr 1.1fr;
+}
+.metrics article,
+.admin .box {
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+.metrics article:first-child {
+  background: #0c1d40;
+  color: white;
+  border-color: #0c1d40;
+}
+.metrics article:first-child small,
+.metrics article:first-child span {
+  color: #c0d5ff;
+}
+.metrics strong {
+  display: block;
+  font-size: 24px;
+  font-weight: 600;
+  margin-top: 12px;
+}
+.metrics progress {
+  accent-color: #78b1ff;
+  width: 100%;
+  height: 7px;
+}
+.metrics span,
+.admin small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.admin small {
+  display: block;
+  font-weight: 400;
+}
+.metrics small {
+  display: inline;
+}
+.admin .cols {
+  grid-template-columns: 1fr 1fr;
+}
+.admin label {
+  margin: 0;
+  min-width: 0;
+}
+.admin select {
+  display: block;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 0 12px;
+  height: 46px;
+  width: 100%;
+  margin-top: 8px;
+}
+.admin .toggle {
+  margin: 14px 0;
+  cursor: pointer;
+}
+.admin .toggle input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.admin .route,
+.provider .box {
+  margin-top: 18px;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--line);
+}
+.provider .box {
+  padding: 18px;
+  background: var(--soft);
+}
+.admin summary {
+  color: var(--fg);
+  list-style: none;
+}
+.provider[open] summary > svg {
+  transform: rotate(90deg);
+}
+.admin .pill {
+  font-size: 12px;
+  border-radius: 18px;
+  background: var(--soft);
+  padding: 5px 12px;
+  text-transform: capitalize;
+  margin-left: auto;
+}
+.admin .working {
+  color: #087853;
+  background: #def8ee;
+}
+.admin .invalid,
+.admin .exhausted {
+  background: #ffebee;
+  color: #962033;
+}
+.admin .empty {
+  text-align: center;
+  padding: 48px 24px;
+}
+.empty svg {
+  margin: 0 auto 12px;
+  color: var(--accent);
+}
+.empty p {
+  max-width: 420px;
+  margin: 8px auto;
+}
+@media (max-width: 1100px) {
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .metrics article:first-child {
+    grid-column: 1/-1;
+  }
+  .metrics article,
+  .admin .box {
+    padding: 15px;
+  }
+}
+@media (max-width: 650px) {
+  .admin .cols {
+    grid-template-columns: 1fr;
+  }
+  .admin h1 {
+    font-size: 26px;
+  }
+  .admin .pill {
+    padding: 4px 7px;
+  }
+  .admin summary {
+    gap: 6px;
+  }
+  .admin .actions {
+    gap: 6px;
+  }
+  .admin button {
+    padding: 8px 10px;
+  }
+  .area:has(.admin) {
+    padding: 30px 16px;
+  }
+}
