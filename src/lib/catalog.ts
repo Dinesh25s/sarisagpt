@@ -52,6 +52,7 @@ export type KeyInfo = {
   micros: number;
 };
 export type Dashboard = {
+  web?: boolean;
   limits: Limits;
   keys: KeyInfo[];
   models: Model[];

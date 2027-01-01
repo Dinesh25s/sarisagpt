@@ -592,6 +592,41 @@ export default function Admin({ owner }: { owner: string }) {
             <div className="stack">
               <div className="heading">
                 <h2>API keys</h2>
+                <details>
+                  <summary>Web search: {data.web ? "on" : "off"}</summary>
+                  <form
+                    className="stack"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const form = e.currentTarget;
+                      if (
+                        await run({
+                          action: "searchKey",
+                          secret: new FormData(form).get("token"),
+                        })
+                      )
+                        form.reset();
+                    }}
+                  >
+                    <label>
+                      Tavily key
+                      <input
+                        name="token"
+                        type="password"
+                        required
+                        minLength={12}
+                        autoComplete="new-password"
+                      />
+                    </label>
+                    <button>Save encrypted key</button>
+                    <button
+                      type="button"
+                      onClick={() => run({ action: "searchKey", secret: "" })}
+                    >
+                      Clear saved key and use environment fallback
+                    </button>
+                  </form>
+                </details>
                 <button className="blue" onClick={() => setAdding(true)}>
                   <Plus size={16} />
                   Add key

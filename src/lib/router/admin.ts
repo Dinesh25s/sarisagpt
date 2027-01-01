@@ -15,6 +15,10 @@ const integer = (max: number, min = 1) => z.number().int().min(min).max(max);
 const price = z.number().nonnegative().max(99999).multipleOf(0.000001);
 export const command = z.discriminatedUnion("action", [
   z.object({
+    action: z.literal("searchKey"),
+    secret: secret.or(z.literal("")),
+  }),
+  z.object({
     action: z.literal("add"),
     kind: z.enum(Object.keys(providers) as Kind[]),
     url: z.string().max(500),
@@ -81,7 +85,18 @@ export async function snapshot(db: Store): Promise<Dashboard> {
   const [{ spent }] = await q<{ spent: number }>(
     `select coalesce(sum(micros),0)::int spent from sarisa.usage_events where created_at>=${month}`,
   );
-  return { limits, keys, models, members, audit, spent };
+  return {
+    web:
+      !!process.env.TAVILY_API_KEY ||
+      !!(await q("select 1 from sarisa.limits where search_secret is not null"))
+        .length,
+    limits,
+    keys,
+    models,
+    members,
+    audit,
+    spent,
+  };
 }
 export async function change(
   db: Store,
@@ -94,6 +109,15 @@ export async function change(
       c.action + ("value" in c ? " " + c.value : ""),
       target,
     ]);
+  if (c.action === "searchKey") {
+    await db.transaction(async (q) => {
+      await q("update sarisa.limits set search_secret=$1", [
+        c.secret ? seal(c.secret, "tavily") : null,
+      ]);
+      await log(q, "Tavily");
+    });
+    return;
+  }
   if (c.action === "probe") {
     await log(db.query, c.id);
     if (

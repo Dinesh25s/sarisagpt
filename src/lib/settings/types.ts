@@ -6,6 +6,7 @@ export type Preferences = {
   use_name: boolean;
   recall_memory: boolean;
   recall_notes: boolean;
+  web_enabled?: boolean;
   save_chats: boolean;
   settings_revision: number;
 };
